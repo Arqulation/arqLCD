@@ -37,8 +37,9 @@ Size, screen layout and background change while a game runs. Kept time and score
 
 Calculator games have more keys than a pad, so the five with ten digits have a number pad on it: hold a direction of the right
 stick or the D-pad and press R2 for 1 to 9 (none is 5), or L2 for the rest: + left, x right, / up, - down, = in the middle,
-C and % in the upper corners, 0 and . in the lower. Either may come first. 12345 + 67890 gives 80235 on four of them. The
-fifth, a prototype, takes digits, but its Mode button doesn't leave the clock: not known yet whether that is ours. A keyboard
+C and % in the upper corners, 0 and . in the lower. Either may come first. 12345 + 67890 gives 80235 on four of them,
+and the fifth, which teaches sums, takes its answers. (After a new battery that one is still setting its clock, where Mode does
+nothing until Alarm is pressed or a while has gone by: its program's own doing.) A keyboard
 works too (its number pad as well; P is %).
 
 Not there yet: the sampled sounds of three sets (their sound chip has no dump), and the release files, which wait for Arqulators' shared release workflow. The app runs games on AArch64 without a window; nobody

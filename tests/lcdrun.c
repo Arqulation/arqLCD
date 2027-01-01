@@ -6,7 +6,7 @@
 // Plays a set through the libretro core. -p writes pictures (.ppm), one every -e frames and the last; -s goes back 20 frames by a state
 // once a second and checks the same comes again; -a shows each
 // picture that many frames early, as run-ahead does, and -w rewinds 30 frames one at a time every second: the line is the same with either
-// as without. -t changes the size and layout at a frame. -k presses a button (as libretro names it: a, b, up, start, l...).
+// as without. -t changes the size and layout at a frame. -k presses a button (or stickup and so on: the right stick) (as libretro names it: a, b, up, start, l...).
 // Ends with a line: the set, how many pictures differed from the one before, how many segments moved, and hashes of it all.
 
 #include "libretro.h"
@@ -17,7 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { MAX_KEYS = 200, MAX_OPTIONS = 20 };
+enum { MAX_KEYS = 200, MAX_OPTIONS = 20, STICK = 100 };
 static struct { int from, to; unsigned id; } keys[MAX_KEYS];
 static const char* optionsSet[MAX_OPTIONS];
 static int keyCount, optionCount, frame;
@@ -85,7 +85,12 @@ static size_t batch(const int16_t* data, size_t frames) {
 }
 static void poll(void) {}
 static int16_t state(unsigned port, unsigned device, unsigned index, unsigned id) {
-	(void) index;
+	for (int i = 0; device == RETRO_DEVICE_ANALOG && index == RETRO_DEVICE_INDEX_ANALOG_RIGHT && !port && i < keyCount; i++) {
+		unsigned const way = keys[i].id - STICK;       // (up, down, left, right)
+		if (keys[i].id >= STICK && way / 2 == (id == RETRO_DEVICE_ID_ANALOG_Y ? 0 : 1) && frame >= keys[i].from && frame < keys[i].to) {
+			return way & 1 ? 0x6000 : -0x6000;
+		}
+	}
 	for (int i = 0; device == RETRO_DEVICE_JOYPAD && !port && i < keyCount; i++) {
 		if (keys[i].id == id && frame >= keys[i].from && frame < keys[i].to) {
 			return 1;
@@ -137,6 +142,16 @@ int main(int argc, char** argv) {
 			case 'o': optionsSet[optionCount < MAX_OPTIONS ? optionCount++ : 0] = v; break;
 			case 'k':
 				if (sscanf(v, "%d:%15[a-z0-9]:%d", &from, name, &length) >= 2 && keyCount < MAX_KEYS) {
+					if (!strncmp(name, "stick", 5)) {
+						static const char* const ways[] = { "up", "down", "left", "right" };
+						for (unsigned way = 0; way < 4; way++) {
+							if (!strcmp(ways[way], name + 5)) {
+								keys[keyCount].from = from;
+								keys[keyCount].to = from + length;
+								keys[keyCount++].id = STICK + way;
+							}
+						}
+					}
 					for (unsigned id = 0; id < 16; id++) {
 						if (!strcmp(names[id], name)) {
 							keys[keyCount].from = from;
