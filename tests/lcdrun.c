@@ -2,11 +2,11 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-// lcdrun core.so set.zip [-n frames] [-p prefix] [-e every] [-s] [-a ahead] [-w] [-t frame] [-o key=value] [-k frame:button[:frames]]...
+// lcdrun core.so set.zip [-n frames] [-p prefix] [-e every] [-s] [-a ahead] [-w] [-t frame] [-r sound.raw] [-o key=value] [-k frame:button[:frames]]...
 // Plays a set through the libretro core. -p writes pictures (.ppm), one every -e frames and the last; -s goes back 20 frames by a state
 // once a second and checks the same comes again; -a shows each
 // picture that many frames early, as run-ahead does, and -w rewinds 30 frames one at a time every second: the line is the same with either
-// as without. -t changes the size and layout at a frame. -k presses a button (or stickup and so on: the right stick) (as libretro names it: a, b, up, start, l...).
+// as without. -r writes the sound, raw. -t changes the size and layout at a frame. -k presses a button (or stickup and so on: the right stick) (as libretro names it: a, b, up, start, l...).
 // Ends with a line: the set, how many pictures differed from the one before, how many segments moved, and hashes of it all.
 
 #include "libretro.h"
@@ -25,6 +25,7 @@ static const uint32_t* picture;
 static unsigned width, height;
 static uint64_t sound;
 static long loud;
+static FILE* heard;                              // -r: the sound, raw: 16-bit stereo at 32768 Hz
 static bool hidden, turned;                      // (run-ahead's frames; -t: options changed on the way)
 static int updates;
 
@@ -78,6 +79,9 @@ static void video(const void* data, unsigned w, unsigned h, size_t pitch) { pict
 static void sample(int16_t l, int16_t r) { (void) l, (void) r; }
 static size_t batch(const int16_t* data, size_t frames) {
 	sound = hash(sound, data, frames * 4);
+	if (heard) {
+		fwrite(data, 4, frames, heard);
+	}
 	for (size_t i = 1; i < frames; i++) {
 		loud += abs(data[i * 2] - data[i * 2 - 2]) > 3000;
 	}
@@ -135,6 +139,7 @@ int main(int argc, char** argv) {
 			int from, length = 6;
 			switch (argv[i - 1][1]) {
 			case 't': turn = atoi(v); break;
+			case 'r': heard = fopen(v, "wb"); break;
 			case 'a': ahead = atoi(v); break;
 			case 'n': frames = atoi(v); break;
 			case 'e': every = atoi(v); break;

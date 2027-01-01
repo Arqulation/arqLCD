@@ -42,8 +42,9 @@ and the fifth, which teaches sums, takes its answers. (After a new battery that 
 nothing until Alarm is pressed or a while has gone by: its program's own doing.) A keyboard
 works too (its number pad as well; P is %).
 
-Not there yet: the sampled sounds of three sets (their sound chip has no dump), and the release files, which wait for Arqulators' shared release workflow. The app runs games on AArch64 without a window; nobody
-has held it yet, nor the Android one, which builds (Arqulators' app brings its touch controls). Its lists show the games' titles.
+Not there yet: the sampled sounds of three sets (their sound chip has no dump), and the release files, which wait for Arqulators' shared release workflow. The Android app has been tried on a handheld with its own controls (2027-01-01): the list and its titles, pictures of one
+and two screens and the R-Zone's, buttons, states, a change of size, and going on where it was after being closed; 279 frames in a row
+with none dropped, and sound without gaps. Not tried: the on-screen buttons, which stay away while a controller is there.
 
 ## What is in
 
