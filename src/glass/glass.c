@@ -34,7 +34,7 @@ struct Glass {
 	uint8_t has[HH_LEVELS];
 	uint8_t lets[HH_LEVELS];          // the segment lets light through, and its ink is that light
 	uint8_t shown[HH_LEVELS];         // what each segment held back in the last picture
-	bool stale;
+	bool stale, out;                  // (out: without its lamp)
 	struct GlassLook look;
 	uint32_t* printed;                // what the glass holds back everywhere, lit or not
 	uint32_t* behind;                 // the player's own picture, or NULL
@@ -244,10 +244,10 @@ static inline uint32_t through(uint32_t light, uint32_t ink, uint32_t hold) {
 }
 
 // And what a segment that lets hold of 255 of its light through adds
-static inline uint32_t added(uint32_t light, uint32_t ink, uint32_t hold) {
+static inline uint32_t added(uint32_t light, uint32_t ink, uint32_t lamp, uint32_t hold) {
 	uint32_t out = 0;
 	for (int i = 16; i >= 0; i -= 8) {
-		uint32_t const sum = (light >> i & 255) + ((ink >> i & 255) * hold + 127) / 255;
+		uint32_t const sum = (light >> i & 255) + ((ink >> i & 255) * (lamp >> i & 255) * hold + 32512) / 65025;
 		out |= (sum > 255 ? 255 : sum) << i;
 	}
 	return out;
@@ -279,10 +279,15 @@ bool glassBackground(struct Glass* g, const uint32_t* dots, int width, int heigh
 void glassLook(struct Glass* g, const struct GlassLook* look) {
 	g->look = *look;
 	for (size_t i = 0; i < (size_t) g->width * (size_t) g->height; i++) {
-		g->plate[i] = g->printed[i] & CASING ? look->casing : g->printed[i] & DARK ? (g->behind ? g->behind[i] : look->darkPlate) :
-			through(g->behind ? g->behind[i] : look->plate, g->printed[i], look->lit);
+		g->plate[i] = g->printed[i] & CASING ? look->casing : g->printed[i] & DARK && !look->turned ? (g->behind ? g->behind[i] : look->darkPlate) :
+			through(g->behind ? g->behind[i] : look->plate, g->printed[i] & 0xffffff, look->lit);
 	}
 	g->stale = true;
+}
+
+void glassLamp(struct Glass* g, bool lit) {
+	g->stale |= g->out == lit;
+	g->out = !lit;
 }
 
 const uint32_t* glassDraw(struct Glass* g, const uint16_t levels[HH_LEVELS]) {
@@ -301,10 +306,11 @@ const uint32_t* glassDraw(struct Glass* g, const uint16_t levels[HH_LEVELS]) {
 	memcpy(g->picture, g->plate, (size_t) g->width * (size_t) g->height * 4);
 	for (size_t i = 0; i < g->runCount; i++) {
 		const struct Run* const r = &g->runs[i];
-		uint32_t const hold = g->shown[r->segment];
+		bool const lets = g->lets[r->segment] && !g->look.turned;
+		uint32_t const hold = lets && g->out ? 0 : g->shown[r->segment];
 		for (unsigned n = 0; hold && n < r->count; n++) {
 			uint32_t* const dot = &g->picture[r->at + n];
-			*dot = g->lets[r->segment] ? added(*dot, g->ink[r->ink + n], hold) : through(*dot, g->ink[r->ink + n], hold);
+			*dot = lets ? added(*dot, g->ink[r->ink + n], g->look.lamp, hold) : through(*dot, g->ink[r->ink + n], hold);
 		}
 	}
 	return g->picture;

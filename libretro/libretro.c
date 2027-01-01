@@ -38,6 +38,9 @@ static struct retro_core_option_v2_definition optionDefinitions[] = {
 	{ "arq_lcd_screens", "Two Screens", NULL,
 		"How a handheld with two screens is shown. Applies on Restart.",
 		NULL, "video", { { "real", "As on the Handheld" }, { "over_under", "Over and Under" }, { "side_by_side", "Side by Side" }, { NULL, NULL } }, "real" },
+	{ "arq_lcd_rzone", "R-Zone Console", NULL,
+		"HeadGear, the one worn before the eye, lights its shapes red on black. SuperScreen shows them dark on a pale LCD, or on a background picture of your own.",
+		NULL, "video", { { "headgear", "HeadGear" }, { "superscreen", "SuperScreen" }, { NULL, NULL } }, "headgear" },
 	{ "arq_lcd_plate", "LCD Color", NULL,
 		"The color of the LCD behind the shapes.",
 		NULL, "video_lcd", { { "green", "Pale Green" }, { "silver", "Silver" }, { "warm", "Warm Gray" }, { "white", "White" }, { NULL, NULL } }, "green" },
@@ -90,9 +93,11 @@ static void readOptions(void) {
 	keep = !optionIs(environ_cb, "arq_lcd_keep", "disabled");
 	const char* const unlit = optionValue(environ_cb, "arq_lcd_unlit");
 	const char* const lit = optionValue(environ_cb, "arq_lcd_lit");
+	bool const console = loaded && hhIsRzone(&set.game->wiring), red = console && !optionIs(environ_cb, "arq_lcd_rzone", "superscreen");
 	if (glass) {
 		glassLook(glass, &(struct GlassLook) {
-			.plate = (uint32_t) optionChoice(environ_cb, "arq_lcd_plate", plates, 4, plates[0].number), .darkPlate = 0x14161a, .casing = 0x3a3d40,
+			.plate = (uint32_t) optionChoice(environ_cb, "arq_lcd_plate", plates, 4, plates[0].number), .darkPlate = red ? 0x060203 : 0x14161a,
+			.lamp = red ? 0xff2a1c : 0xffffff, .turned = console && !red, .casing = 0x3a3d40,
 			.unlit = (uint8_t) (unlit ? atoi(unlit) : 6), .lit = (uint8_t) (lit ? atoi(lit) : 230),
 		});
 	}
@@ -115,6 +120,7 @@ static const uint8_t wishes[][5] = {
 	[HH_BUTTON_7] = { PAD(L), PAD(L3), NOWHERE }, [HH_BUTTON_8] = { PAD(R), PAD(R3), NOWHERE },
 	[HH_GAME_A] = { PAD(L), PAD(L2), NOWHERE }, [HH_GAME_B] = { PAD(R), PAD(R2), NOWHERE },
 	[HH_SELECT] = { PAD(SELECT), NOWHERE }, [HH_ALARM] = { PAD(START), PAD(L2), PAD(L3), NOWHERE }, [HH_START] = { PAD(START), NOWHERE },
+	[HH_POWER_ON] = { PAD(R2), PAD(L3), PAD(R3), NOWHERE },
 	[HH_POWER_OFF] = { PAD(L), PAD(L2), PAD(L3), NOWHERE }, [HH_SOUND] = { PAD(R), PAD(R2), PAD(L3), NOWHERE },
 	[HH_HOUR] = { PAD(L2), PAD(L), PAD(L3), NOWHERE }, [HH_MINUTE] = { PAD(R2), PAD(R), PAD(L3), NOWHERE }, [HH_RESET] = { PAD(R3), NOWHERE },
 };
@@ -163,6 +169,8 @@ static void showOptions(void) {
 	for (const struct GameButton* b = set.game->buttons; b->role; b++) {
 		d.visible |= b->role == HH_DIAL;
 	}
+	environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
+	d = (struct retro_core_option_display) { "arq_lcd_rzone", hhIsRzone(&set.game->wiring) };
 	environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
 }
 
@@ -258,6 +266,7 @@ void retro_run(void) {
 		stereo[i * 2] = stereo[i * 2 + 1] = handheld.samples[i];
 	}
 	audio_batch_cb(stereo, handheld.sampleCount);
+	glassLamp(glass, !hhIsRzone(&set.game->wiring) || hhLamp(&handheld));
 	video_cb(glassDraw(glass, handheld.now.level), (unsigned) width, (unsigned) height, (size_t) width * 4);
 }
 
@@ -333,12 +342,12 @@ bool retro_load_game(const struct retro_game_info* game) {
 	}
 	findBackground();
 	hhPower(&handheld, &set.game->wiring, &set.roms);
+	loaded = true;
 	readOptions();
 	memset(kept, 0, sizeof(kept));
 	keptRead = false;
 	placeButtons();
 	showOptions();
-	loaded = true;
 	return true;
 }
 

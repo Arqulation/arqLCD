@@ -20,6 +20,8 @@ struct GlassLook {
 	uint32_t plate;                   // XRGB: the LCD's own colour
 	uint32_t darkPlate;               // and of the kind that is dark
 	uint32_t casing;                  // between two screens
+	uint32_t lamp;                    // the colour of the light that dark glass lets through
+	bool turned;                      // dark glass shown the other way round, its light shapes dark on the plate (another polarizer)
 	uint8_t unlit, lit;               // how much light a segment that is off and one that is on hold back (or let through), of 255
 };
 
@@ -33,6 +35,8 @@ bool glassBackground(struct Glass* glass, const uint32_t* dots, int width, int h
 void glassLook(struct Glass* glass, const struct GlassLook* look);
 // The picture, width * height XRGB, for how dark each segment is
 const uint32_t* glassDraw(struct Glass* glass, const uint16_t levels[HH_LEVELS]);
+// Whether the lamp behind dark glass is lit: it is until this says it isn't
+void glassLamp(struct Glass* glass, bool lit);
 // Whether the drawings have a shape for a segment
 bool glassHas(const struct Glass* glass, unsigned segment);
 

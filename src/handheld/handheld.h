@@ -17,15 +17,20 @@ enum {
 	HH_FRAMES = 60,               // pictures a second: 15 of them take 8192 clocks
 	HH_RATE = SM5_CLOCK,          // a sample for each clock
 	HH_FRAME_SAMPLES_MAX = 547,
+	HH_LAMP_OUT = 983,            // 30 ms, for which the eye sees a lamp that blinks as lit
 	HH_LEVELS = SM5_GROUPS * SM5_GROUP_PINS * SM5_COMMONS,
 };
 
-enum Speaker { HH_ON_R1, HH_ON_R2, HH_ON_R1_S1 };
+enum Speaker { HH_ON_R1, HH_ON_R2, HH_ON_R1_S1, HH_ON_R1_OR_S3 };
 enum Rows {
 	HH_ROWS_ON_S,                 // S1 to S8 choose the button rows
 	HH_ROWS_ON_R,                 // R2 to R4 do
 	HH_ROWS_FROM_S2,              // S2 to S8 do, as S1 is on the piezo
 	HH_ROWS_S5_S6_TIED,           // S1 to S4 do, and S5 or S6 for the fifth
+	// The R-Zone, a console whose cartridges hold the chip and the LCD: a shift register (a 74165) takes all its buttons, rows 0 and 1,
+	// and gives them to K1 one at a time. Its lamp is on S1 or S4.
+	HH_ROWS_RZONE_1,              // loaded by R2, moved by S2; the lamp on S1
+	HH_ROWS_RZONE_2,              // loaded by S1, moved by S2; the lamp on S4
 };
 
 // How one is wired
@@ -51,6 +56,9 @@ struct HandheldState {
 	int32_t soft[2];              // the sound with its edges rounded once and twice
 	uint32_t frame;               // of the 15
 	uint32_t radiation;           // what the counter tube has met, HH_TUBE to a count, of the 16 it counts to
+	uint16_t shifter;             // the R-Zone's buttons on their way to K1
+	uint16_t lampOut;             // clocks since its lamp was lit, to HH_LAMP_OUT
+	uint32_t shiftClock;          // the level that moves them
 };
 
 struct Handheld {
@@ -65,6 +73,9 @@ struct Handheld {
 };
 
 static inline unsigned hhSegment(unsigned group, unsigned pin, unsigned common) { return group << 6 | pin << 2 | common; }
+
+static inline bool hhIsRzone(const struct Wiring* w) { return w->rows == HH_ROWS_RZONE_1 || w->rows == HH_ROWS_RZONE_2; }
+static inline bool hhLamp(const struct Handheld* h) { return h->now.lampOut < HH_LAMP_OUT; }
 
 // The battery put in
 void hhPower(struct Handheld* h, const struct Wiring* wiring, const struct Sm5Roms* roms);

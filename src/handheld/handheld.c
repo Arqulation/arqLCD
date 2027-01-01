@@ -9,11 +9,11 @@ enum {
 	GLASS_CLOCKS = 32,            // the glass is looked at four times in each common's turn
 	LOUDNESS = 12000,
 	REST_SHIFT = 10,
-	STATE_VERSION = 4,
+	STATE_VERSION = 5,
 };
 
 // States are saved as they stand, so their layout may not change unseen
-_Static_assert(sizeof(struct HandheldState) == 2264, "the state's size has changed: give it a new version");
+_Static_assert(sizeof(struct HandheldState) == 2272, "the state's size has changed: give it a new version");
 
 static void readButtons(struct Handheld* h) {
 	struct Sm5xx* const s = &h->now.chip;
@@ -54,10 +54,26 @@ static void glass(struct Handheld* h) {
 	}
 }
 
+static void rzone(struct Handheld* h) {
+	struct HandheldState* const n = &h->now;
+	bool const first = h->wiring.rows == HH_ROWS_RZONE_1;
+	unsigned const held = first ? sm5R(&n->chip) >> 1 & 1 : n->chip.s & 1, clock = n->chip.s >> 1 & 1;
+	if (!held) {
+		n->shifter = (uint16_t) (h->buttons.rows[0] | h->buttons.rows[1] << 8);
+	} else if (clock && !n->shiftClock) {
+		n->shifter >>= 1;
+	}
+	n->shiftClock = clock;
+	n->chip.k = n->shifter & 1;
+	n->chip.ba = n->chip.b = 1;
+	n->lampOut = n->chip.s >> (first ? 0 : 3) & 1 ? 0 : n->lampOut < HH_LAMP_OUT ? n->lampOut + 1 : HH_LAMP_OUT;
+}
+
 static int32_t piezo(const struct Handheld* h) {
 	unsigned const r = sm5R(&h->now.chip);
 	switch (h->wiring.speaker) {
 	case HH_ON_R2: return (r >> 1 & 1) * LOUDNESS;
+	case HH_ON_R1_OR_S3: return ((r & 1) | (h->now.chip.s >> 2 & 1)) * LOUDNESS;
 	case HH_ON_R1_S1: return (int32_t) ((r & 1) + (h->now.chip.s & 1) * 2) * LOUDNESS / 3;      // (through 120K and 39K)
 	}
 	return (r & 1) * LOUDNESS;
@@ -65,12 +81,17 @@ static int32_t piezo(const struct Handheld* h) {
 
 void hhRunFrame(struct Handheld* h) {
 	struct HandheldState* const n = &h->now;
+	bool const console = hhIsRzone(&h->wiring);
 	unsigned const clocks = (n->frame + 1) * 8192 / 15 - n->frame * 8192 / 15;
 	for (unsigned i = 0; i < clocks; i++) {
 		if (h->buttons.acl) {
 			sm5Reset(&n->chip);
 		}
-		readButtons(h);
+		if (console) {
+			rzone(h);
+		} else {
+			readButtons(h);
+		}
 		sm5Clock(&n->chip, &h->roms);
 		int32_t const pin = piezo(h);
 		n->rest += pin - (n->rest >> REST_SHIFT);
@@ -93,6 +114,7 @@ void hhPower(struct Handheld* h, const struct Wiring* wiring, const struct Sm5Ro
 	h->wiring = *wiring;
 	h->roms = *roms;
 	h->buttons.ba = h->buttons.b = 1;
+	h->now.lampOut = HH_LAMP_OUT;
 	sm5Power(&h->now.chip, wiring->model, wiring->rBit);
 }
 
@@ -125,6 +147,7 @@ bool hhLoadState(struct Handheld* h, const void* from, size_t size) {
 	}
 	n.frame %= 15;
 	n.radiation %= HH_TUBE * 16;
+	n.shiftClock &= 1;
 	n.rest = n.rest < 0 ? 0 : n.rest > LOUDNESS << REST_SHIFT ? LOUDNESS << REST_SHIFT : n.rest;
 	for (unsigned i = 0; i < 2; i++) {
 		n.soft[i] = n.soft[i] < -LOUDNESS ? -LOUDNESS : n.soft[i] > LOUDNESS ? LOUDNESS : n.soft[i];

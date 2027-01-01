@@ -1,5 +1,5 @@
-// Made by tools/games.py from MAME 0.289's hh_sm510.cpp (BSD-3-Clause, copyright hap and Henrik Algestam, with thanks to
-// Sean Riddle, Igor, Lee Robson and Milan Galcik): the list of its games, not its code. Change the tool, not this file.
+// Made by tools/games.py from MAME 0.289's hh_sm510.cpp and rzone.cpp (BSD-3-Clause, copyright hap and Henrik Algestam, with
+// thanks to Sean Riddle, Igor, Lee Robson and Milan Galcik): the list of its games, not its code. Change the tool, not this file.
 
 static const struct GameButton buttons_gnw_ball[] = {
 	{ 0, 0x01, HH_SELECT, 0, 0, 0, "Time" },
@@ -3081,7 +3081,7 @@ static const struct GameButton buttons_trshutvoy[] = {
 	{ 6, 0x01, HH_UP, 0, 0, 0, "Up" },
 	{ 6, 0x01, HH_SOUND, 0, 0, 0, "Sound" },
 	{ 6, 0x02, HH_DOWN, 0, 0, 0, "Down" },
-	{ 6, 0x08, HH_BUTTON_1, 0, 0, 0, "Button 1" },
+	{ 6, 0x08, HH_BUTTON_1, 0, 0, 0, "F" },
 	{ 7, 0x01, HH_KEY, 0, 'z', 0, "Mode" },
 	{ HH_ACL, 0x01, HH_RESET, 0, 'c', 0, "ACL" },
 	{ HH_B, 0x01, HH_CHEAT, 1, 0, 0, "Infinite Lives" },
@@ -3306,6 +3306,43 @@ static const struct GameFile files_nummunch[] = {
 	{ HH_PROGRAM, "772.program", 4096, 0x2f7ff516 },
 	{ HH_MELODY, "772.melody", 256, 0x96fe463a },
 	{ HH_DRAWING_1, "nummunch.svg", 140704, 0x050301d7 },
+	{ 0 },
+};
+
+static const struct GameButton buttons_rzone[] = {
+	{ 0, 0x01, HH_POWER_ON, 0, 0, 0, "Power On" },
+	{ 0, 0x02, HH_UP, 0, 0, 0, "Up" },
+	{ 0, 0x04, HH_RIGHT, 0, 0, 0, "Right" },
+	{ 0, 0x08, HH_LEFT, 0, 0, 0, "Left" },
+	{ 0, 0x10, HH_DOWN, 0, 0, 0, "Down" },
+	{ 0, 0x20, HH_BUTTON_1, 0, 0, 0, "A" },
+	{ 0, 0x40, HH_BUTTON_2, 0, 0, 0, "B" },
+	{ 0, 0x80, HH_BUTTON_3, 0, 0, 0, "C" },
+	{ 1, 0x01, HH_BUTTON_4, 0, 0, 0, "D" },
+	{ 1, 0x02, HH_SOUND, 0, 0, 0, "Sound" },
+	{ 1, 0x04, HH_SELECT, 0, 0, 0, "Select" },
+	{ 1, 0x08, HH_POWER_OFF, 0, 0, 0, "Power Off" },
+	{ 1, 0x10, HH_BUTTON_5, 0, 0, 0, "Pause" },
+	{ 1, 0x20, HH_START, 0, 0, 0, "Start" },
+	{ 0 },
+};
+
+static const struct GameFile files_rzbatfor[] = {
+	{ HH_PROGRAM, "12_02.program", 4096, 0x27abdb52 },
+	{ HH_MELODY, "12_02.melody", 256, 0xd794746c },
+	{ HH_DRAWING_1, "rzbatfor.svg", 652556, 0x4d850489 },
+	{ 0 },
+};
+
+static const struct GameFile files_rztoshden[] = {
+	{ HH_PROGRAM, "ml4", 4096, 0x282c641f },
+	{ HH_DRAWING_1, "rztoshden.svg", 857474, 0xe4340f84 },
+	{ 0 },
+};
+
+static const struct GameFile files_rzindy500[] = {
+	{ HH_PROGRAM, "10_22", 4096, 0x99a746d0 },
+	{ HH_DRAWING_1, "rzindy500.svg", 533411, 0xcfc85677 },
 	{ 0 },
 };
 
@@ -3660,4 +3697,10 @@ static const struct Game games[] = {
 		{ SM5_SM510, 2, HH_ON_R1, HH_ROWS_ON_S, HH_NO_LINE }, HH_ONE, 1, { { 811, 1080 } }, files_trclchick, buttons_trclchick },
 	{ "nummunch", "", "Electronic Number Muncher", "VTech", "1989",
 		{ SM5_SM511, 0, HH_ON_R1, HH_ROWS_ON_S, HH_NO_LINE }, HH_ONE, 1, { { 1920, 875 } }, files_nummunch, buttons_nummunch },
+	{ "rzbatfor", "", "R-Zone: Batman Forever", "Tiger Electronics", "1995",
+		{ SM5_SM512, 0, HH_ON_R1_OR_S3, HH_ROWS_RZONE_2, HH_NO_LINE }, HH_ONE, 1, { { 1368, 1080 } }, files_rzbatfor, buttons_rzone },
+	{ "rztoshden", "", "R-Zone: Battle Arena Toshinden", "Tiger Electronics", "1996",
+		{ SM5_SM510, SM5_R_DIRECT, HH_ON_R1, HH_ROWS_RZONE_1, HH_NO_LINE }, HH_ONE, 1, { { 1392, 1080 } }, files_rztoshden, buttons_rzone },
+	{ "rzindy500", "", "R-Zone: Indy 500", "Tiger Electronics", "1996",
+		{ SM5_SM510, SM5_R_DIRECT, HH_ON_R1, HH_ROWS_RZONE_1, HH_NO_LINE }, HH_ONE, 1, { { 1425, 1080 } }, files_rzindy500, buttons_rzone },
 };

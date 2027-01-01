@@ -21,7 +21,7 @@ struct GameFile {
 enum GameRole {
 	HH_NO_BUTTON, HH_UP, HH_DOWN, HH_LEFT, HH_RIGHT, HH_UP_2, HH_DOWN_2, HH_LEFT_2, HH_RIGHT_2,      // (_2: those on the right side)
 	HH_BUTTON_1, HH_BUTTON_2, HH_BUTTON_3, HH_BUTTON_4, HH_BUTTON_5, HH_BUTTON_6, HH_BUTTON_7, HH_BUTTON_8,
-	HH_GAME_A, HH_GAME_B, HH_SELECT, HH_ALARM, HH_START, HH_POWER_OFF, HH_SOUND, HH_HOUR, HH_MINUTE, HH_RESET,
+	HH_GAME_A, HH_GAME_B, HH_SELECT, HH_ALARM, HH_START, HH_POWER_OFF, HH_POWER_ON, HH_SOUND, HH_HOUR, HH_MINUTE, HH_RESET,
 	HH_KEY,                       // one of many, on those with a keyboard
 	HH_DIAL,                      // a number on the K pins, not a button
 	HH_CHEAT,                     // a pad on the circuit board for the factory's tests, with nothing on it

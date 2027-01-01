@@ -7,7 +7,7 @@ Where the core stands, what comes next, and what was decided and why.
 - **Chips** (`src/sm5xx/`): the SM5A, SM510, SM511, SM512 and SM530, which are all that the 175 sets use, with the
   melody of the last three.
 - **Handheld** (`src/handheld/`): button rows, piezo, the glass darkening and clearing, save states.
-- **Games** (`src/games/`): the list, made by `tools/games.py` from MAME's hh_sm510.cpp; a set is loaded from its zip or
+- **Games** (`src/games/`): the list, made by `tools/games.py` from MAME's hh_sm510.cpp and rzone.cpp; a set is loaded from its zip or
   7z, and what it lacks from its parent's beside it, by name or else by checksum.
 - **Glass** (`src/glass/`): draws the .svg at any size, two and three screens, dark shapes on light glass or (the tabletop
   games) light shapes on dark, over a background picture of the player's: `arq_lcd/NAME.png` in the system folder.
@@ -25,6 +25,9 @@ Run-ahead at 1, 2 and 3 frames from power-on, and rewinding, leave all of them t
 naltair has a counter tube and a dosimeter. The tube's count, 0 to 15 and round again, is on row 0's K pins; the game
 adds up its steps for 38 seconds and shows each as 0.01 microsievert an hour. The radiation is an option.
 
+The three R-Zone sets play too. That console's buttons reach the chip one at a time through a shift register, and its lamp is
+the chip's to switch; its picture is red on black, or dark on light as on the later SuperScreen, by an option.
+
 Not there yet: the sampled sounds of ktmnt2, kst25 and ktopgun2 (their sound chip has no dump), and the release files, which wait for Arqulators' shared release workflow. The app runs games on AArch64 without a window; nobody
 has held it yet, nor the Android one, which builds (Arqulators' app brings its touch controls). Its lists show the games' titles.
 
@@ -34,8 +37,10 @@ Games whose picture is fixed shapes on an LCD, with a drawing (.svg) in MAME's s
 machines with a dot screen.
 
 - First: the 175 sets of MAME's hh_sm510.cpp, all on Sharp's SM5xx.
-- Later, each after the maintainer's word: the other drivers with drawings (hh_hmcs40, hh_ucom4, hh_e0c6200, hh_ht11xx,
-  hh_melps4, rzone, a few more). Some of these have glowing tubes, not LCDs: to be settled one by one.
+- And the three sets of rzone.cpp, on the same chips.
+- Looked through on 2027-01-01: of MAME's other handheld drivers with drawings, nearly all are glowing tubes, LEDs or dot
+  screens, and stay out. Two with a plain segment LCD are left, mcompgin (NEC uCOM-43 family) and horseran (TMS1100): a card
+  game and a betting calculator, each needing a chip of its own.
 
 The library's 175 zips against MAME 0.289's checksums: every dumped file is there, for 143 (three of these with a sound
 chip MAME has no dump of) in the set's own zip. The rest are variants whose other files are in the parent's zip, so the
