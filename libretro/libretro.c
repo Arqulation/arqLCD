@@ -126,9 +126,66 @@ static const uint8_t wishes[][5] = {
 	[HH_HOUR] = { PAD(L2), PAD(L), PAD(L3), NOWHERE }, [HH_MINUTE] = { PAD(R2), PAD(R), PAD(L3), NOWHERE }, [HH_RESET] = { PAD(R3), NOWHERE },
 };
 
+// Games with the digits 1 to 9 on keys of their own have a number pad on the pad: a direction of the right stick or the D-pad, or none
+// for the middle, and R2 types a digit, or L2 what else a calculator has
+static bool numberPad;
+static const uint8_t typedBy[2][9] = {
+	{ '7', '8', '9', '4', '5', '6', '1', '2', '3' },
+	{ '\b', '/', 'p', '+', '\r', '*', '0', '-', '.' },
+};
+enum { DIRECTIONS = 1 << PAD(UP) | 1 << PAD(DOWN) | 1 << PAD(LEFT) | 1 << PAD(RIGHT) };
+
+static bool hasNumberPad(void) {
+	unsigned digits = 0;
+	for (const struct GameButton* b = set.game->buttons; b->role; b++) {
+		digits |= b->role == HH_KEY && b->key >= '1' && b->key <= '9' ? 1u << (b->key - '1') : 0;
+	}
+	return digits == 0x1ff;
+}
+
+// Takes what the number pad uses from the first player's buttons. The key comes a moment after L2 or R2: the direction may come second,
+// and if it came first, the game sees it let go before the key (chips take one key at a time). Then the key stays the one it was, for
+// as long as it is held or a short touch takes, and the directions are the game's again once let go
+enum { WAIT = 5, TOUCH = 7, DONE = 0xff };       // (frames)
+
+static void typeNumbers(uint32_t* held) {
+	bool const digit = *held >> PAD(R2) & 1, sign = *held >> PAD(L2) & 1;
+	unsigned key = handheld.now.typed & 0xff, frames = handheld.now.typed >> 8;
+	if ((!frames || frames == DONE) && (digit || sign)) {
+		frames = key = 0;
+	} else if (!frames || (frames == DONE && !(*held & DIRECTIONS))) {
+		handheld.now.typed = 0;
+		return;
+	}
+	if (frames < WAIT && (digit || sign)) {
+		unsigned const way = (*held & DIRECTIONS) | stickToDpad(input_state_cb(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X),
+			input_state_cb(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y));
+		unsigned const column = 1 + (way >> PAD(RIGHT) & 1) - (way >> PAD(LEFT) & 1), row = 1 + (way >> PAD(DOWN) & 1) - (way >> PAD(UP) & 1);
+		key = typedBy[digit ? 0 : 1][row * 3 + column];
+	}
+	if (frames < WAIT + TOUCH) {
+		frames++;
+	} else if (!digit && !sign) {
+		frames = DONE;
+	}
+	handheld.now.typed = frames << 8 | key;
+	*held &= ~(uint32_t) (DIRECTIONS | 1 << PAD(L2) | 1 << PAD(R2));
+}
+
+static bool typing(unsigned key) {
+	unsigned const frames = handheld.now.typed >> 8;
+	return numberPad && frames > WAIT && frames != DONE && (handheld.now.typed & 0xff) == key;
+}
+
 static void placeButtons(void) {
-	static struct retro_input_descriptor d[MAX_BUTTONS + 1];
+	static struct retro_input_descriptor d[MAX_BUTTONS + 3];
 	unsigned taken[PADS] = { 0 }, n = 0, count = 0;
+	numberPad = hasNumberPad();
+	if (numberPad) {
+		taken[0] = 1u << PAD(L2) | 1u << PAD(R2);
+		d[n++] = (struct retro_input_descriptor) { 0, RETRO_DEVICE_JOYPAD, 0, PAD(R2), "Type 1-9 (Hold a Direction; None Is 5)" };
+		d[n++] = (struct retro_input_descriptor) { 0, RETRO_DEVICE_JOYPAD, 0, PAD(L2), "Type 0 and Signs (Hold a Direction; None Is =)" };
+	}
 	for (const struct GameButton* b = set.game->buttons; b->role && count < MAX_BUTTONS; b++, count++) {
 		unsigned const pad = b->player < PADS ? b->player : 0;
 		places[count] = NOWHERE;
@@ -145,12 +202,21 @@ static void placeButtons(void) {
 	}
 	// The keys of those with a keyboard, on what is left of the pad as far as it goes
 	static const uint8_t spare[] = { PAD(A), PAD(B), PAD(X), PAD(Y), PAD(START), PAD(SELECT), PAD(L), PAD(R), PAD(UP), PAD(DOWN), PAD(LEFT), PAD(RIGHT), PAD(L2), PAD(R2), PAD(L3) };
-	// (those that do something by name, such as Mode, before the digits)
-	for (unsigned digits = 0; digits < 2; digits++) {
+	// (those that do something by name, such as Mode, before the digits, which a number pad has no need of here)
+	count = 0;
+	for (const struct GameButton* b = set.game->buttons; numberPad && b->role && count < MAX_BUTTONS; b++, count++) {
+		unsigned const way = b->role != HH_KEY ? NOWHERE : !strcmp(b->name, "Left") ? PAD(LEFT) : !strcmp(b->name, "Right") ? PAD(RIGHT) : NOWHERE;
+		if (way != NOWHERE) {
+			places[count] = (uint8_t) way;
+			d[n++] = (struct retro_input_descriptor) { 0, RETRO_DEVICE_JOYPAD, 0, way, b->name };
+		}
+	}
+	taken[0] |= numberPad ? DIRECTIONS : 0;
+	for (unsigned digits = 0; digits < (numberPad ? 1 : 2); digits++) {
 		count = 0;
 		for (const struct GameButton* b = set.game->buttons; b->role && count < MAX_BUTTONS; b++, count++) {
 			bool const word = (b->name[0] | 32) >= 'a' && (b->name[0] | 32) <= 'z' && b->name[1];
-			for (unsigned i = 0; b->role == HH_KEY && word != digits && i < sizeof(spare); i++) {
+			for (unsigned i = 0; b->role == HH_KEY && places[count] == NOWHERE && word != digits && i < sizeof(spare); i++) {
 				if (!(taken[0] >> spare[i] & 1)) {
 					places[count] = spare[i];
 					taken[0] |= 1u << spare[i];
@@ -198,11 +264,14 @@ static void readInput(void) {
 		}
 		held[port] |= stickDpad ? stickDpadHeld(input_state_cb, port) : 0;
 	}
+	if (numberPad) {
+		typeNumbers(&held[0]);
+	}
 	gameRest(set.game, &handheld.buttons);
 	for (const struct GameButton* b = set.game->buttons; b->role && n < MAX_BUTTONS; b++, n++) {
 		bool const pressed = b->role == HH_CHEAT ? factorySwitch
 			: (places[n] != NOWHERE && (held[b->player < PADS ? b->player : 0] >> places[n] & 1)) ||
-			keyHeld((unsigned char) b->key);
+			(b->role == HH_KEY && b->key && typing((unsigned char) b->key)) || keyHeld((unsigned char) b->key);
 		if (b->role == HH_DIAL) {
 			handheld.buttons.rows[b->row] |= hhDosimeter(&handheld);
 		} else if (pressed) {

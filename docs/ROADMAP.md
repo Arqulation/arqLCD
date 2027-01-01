@@ -35,8 +35,11 @@ lines, 2 ms at worst (`speed`). Frames that run-ahead hides are not drawn.
 
 Size, screen layout and background change while a game runs. Kept time and scores stay as they were while Keep is off.
 
-Calculator games have more keys than a pad: in six sets some digits or signs have no place, and need a keyboard (its number
-pad too; P is %).
+Calculator games have more keys than a pad, so the five with ten digits have a number pad on it: hold a direction of the right
+stick or the D-pad and press R2 for 1 to 9 (none is 5), or L2 for the rest: + left, x right, / up, - down, = in the middle,
+C and % in the upper corners, 0 and . in the lower. Either may come first. 12345 + 67890 gives 80235 on four of them. The
+fifth, a prototype, takes digits, but its Mode button doesn't leave the clock: not known yet whether that is ours. A keyboard
+works too (its number pad as well; P is %).
 
 Not there yet: the sampled sounds of three sets (their sound chip has no dump), and the release files, which wait for Arqulators' shared release workflow. The app runs games on AArch64 without a window; nobody
 has held it yet, nor the Android one, which builds (Arqulators' app brings its touch controls). Its lists show the games' titles.

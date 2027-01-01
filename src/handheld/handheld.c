@@ -9,11 +9,11 @@ enum {
 	GLASS_CLOCKS = 32,            // the glass is looked at four times in each common's turn
 	LOUDNESS = 12000,
 	REST_SHIFT = 10,
-	STATE_VERSION = 5,
+	STATE_VERSION = 6,
 };
 
 // States are saved as they stand, so their layout may not change unseen
-_Static_assert(sizeof(struct HandheldState) == 2272, "the state's size has changed: give it a new version");
+_Static_assert(sizeof(struct HandheldState) == 2276, "the state's size has changed: give it a new version");
 
 static void readButtons(struct Handheld* h) {
 	struct Sm5xx* const s = &h->now.chip;

@@ -59,6 +59,7 @@ struct HandheldState {
 	uint16_t shifter;             // the R-Zone's buttons on their way to K1
 	uint16_t lampOut;             // clocks since its lamp was lit, to HH_LAMP_OUT
 	uint32_t shiftClock;          // the level that moves them
+	uint32_t typed;               // the key held on the pad that stands for a number pad (the front's, here so that states have it)
 };
 
 struct Handheld {
