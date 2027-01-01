@@ -91,9 +91,9 @@ void retro_unload_game(void) { loaded = false; }
 // Taking the battery out and putting it back
 void retro_reset(void) {
 	struct Wiring const wiring = handheld.wiring;
-	uint8_t rom[SM5_ROM_MAX];
-	memcpy(rom, handheld.rom, sizeof(rom));
-	hhPower(&handheld, &wiring, rom, sizeof(rom));
+	static struct Sm5Roms roms;
+	roms = handheld.roms;
+	hhPower(&handheld, &wiring, &roms);
 }
 
 size_t retro_serialize_size(void) { return loaded ? HH_STATE_SIZE : 0; }

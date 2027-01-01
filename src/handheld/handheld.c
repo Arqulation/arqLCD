@@ -6,60 +6,76 @@
 #include <string.h>
 
 enum {
-	GLASS_CLOCKS = 32,            // the glass is looked at 1024 times a second
-	GLASS_SHIFT = 5,              // and goes 1/32 of the way each time: about 30 ms to darken or clear
+	GLASS_CLOCKS = 32,            // the glass is looked at four times in each common's turn
 	LOUDNESS = 12000,
 	REST_SHIFT = 10,
-	STATE_VERSION = 1,
+	STATE_VERSION = 2,
 };
 
 // States are saved as they stand, so their layout may not change unseen
-_Static_assert(sizeof(struct HandheldState) == 2236, "the state's size has changed: give it a new version");
+_Static_assert(sizeof(struct HandheldState) == 2252, "the state's size has changed: give it a new version");
 
 static void readButtons(struct Handheld* h) {
 	struct Sm5xx* const s = &h->now.chip;
-	unsigned const chosen = h->wiring.rowsOnR ? sm5R(s) >> 1 : s->w;
+	unsigned chosen = s->s;
+	switch (h->wiring.rows) {
+	case HH_ROWS_ON_R: chosen = sm5R(s) >> 1; break;
+	case HH_ROWS_FROM_S2: chosen = s->s >> 1; break;
+	case HH_ROWS_S5_S6_TIED: chosen = (s->s & 31) | (s->s >> 1 & 16); break;
+	}
 	uint8_t k = 0;
 	for (unsigned i = 0; i < HH_LINES; i++) {
 		if ((chosen >> i & 1) || i == h->wiring.alwaysRow) {
 			k |= h->buttons.rows[i];
 		}
 	}
-	s->k = k & 15;
+	s->k = h->wiring.model == SM5_SM530 ? k : k & 15;
 	s->ba = h->buttons.ba & 1;
 	s->b = h->buttons.b & 1;
 }
 
+// Only the common whose turn it is drives its segments, and each goes an eighth of the way to what it is given in four looks (a
+// sixteenth with two commons, which come round twice as often): about 30 ms to darken or clear
 static void glass(struct Handheld* h) {
-	unsigned const groups = h->wiring.model == SM5_SM5A ? 9 : 4, pins = h->wiring.model == SM5_SM5A ? 4 : 16;
-	unsigned const commons = h->wiring.model == SM5_SM5A ? 2 : 4;
+	const struct Sm5xx* const s = &h->now.chip;
+	unsigned const c = sm5Common(s), two = sm5Commons(s) == 2;
+	unsigned const groups = two ? 12 : 4, pins = two ? 4 : 16, shift = two ? 4 : 3;
 	for (unsigned g = 0; g < groups; g++) {
-		for (unsigned c = 0; c < commons; c++) {
-			unsigned const on = sm5Segments(&h->now.chip, g, c);
-			for (unsigned p = 0; p < pins; p++) {
-				uint16_t* const level = &h->now.level[hhSegment(g, p, c)];
-				// (the added part makes it arrive at both ends)
-				*level += on >> p & 1 ? (0xffff - *level + (1 << GLASS_SHIFT) - 1) >> GLASS_SHIFT : 0;
-				*level -= on >> p & 1 ? 0 : (*level + (1 << GLASS_SHIFT) - 1) >> GLASS_SHIFT;
+		unsigned const on = sm5Segments(s, g, c);
+		for (unsigned p = 0; p < pins; p++) {
+			uint16_t* const level = &h->now.level[hhSegment(g, p, c)];
+			// (the added part makes it arrive at both ends)
+			if (on >> p & 1) {
+				*level += (uint16_t) ((0xffff - *level + (1 << shift) - 1) >> shift);
+			} else {
+				*level -= (uint16_t) ((*level + (1 << shift) - 1) >> shift);
 			}
 		}
 	}
 }
 
+static int32_t piezo(const struct Handheld* h) {
+	unsigned const r = sm5R(&h->now.chip);
+	switch (h->wiring.speaker) {
+	case HH_ON_R2: return (r >> 1 & 1) * LOUDNESS;
+	case HH_ON_R1_S1: return (int32_t) ((r & 1) + (h->now.chip.s & 1) * 2) * LOUDNESS / 3;      // (through 120K and 39K)
+	}
+	return (r & 1) * LOUDNESS;
+}
+
 void hhRunFrame(struct Handheld* h) {
 	struct HandheldState* const n = &h->now;
 	unsigned const clocks = (n->frame + 1) * 8192 / 15 - n->frame * 8192 / 15;
-	unsigned const before = n->frame * 8192 / 15;
 	for (unsigned i = 0; i < clocks; i++) {
 		if (h->buttons.acl) {
 			sm5Reset(&n->chip);
 		}
 		readButtons(h);
-		sm5Clock(&n->chip, h->rom);
-		int32_t const pin = (sm5R(&n->chip) >> h->wiring.speaker & 1) * LOUDNESS;
+		sm5Clock(&n->chip, &h->roms);
+		int32_t const pin = piezo(h);
 		n->rest += pin - (n->rest >> REST_SHIFT);
 		h->samples[i] = (int16_t) (pin - (n->rest >> REST_SHIFT));
-		if ((before + i) % GLASS_CLOCKS == 0) {
+		if (n->chip.divider % GLASS_CLOCKS == 0) {
 			glass(h);
 		}
 	}
@@ -67,22 +83,18 @@ void hhRunFrame(struct Handheld* h) {
 	n->frame = (n->frame + 1) % 15;
 }
 
-bool hhPower(struct Handheld* h, const struct Wiring* wiring, const uint8_t* rom, size_t size) {
-	if (!size || size > SM5_ROM_MAX || wiring->model >= SM5_MODELS) {
-		return false;
-	}
+void hhPower(struct Handheld* h, const struct Wiring* wiring, const struct Sm5Roms* roms) {
 	memset(h, 0, sizeof(*h));
 	h->wiring = *wiring;
-	memcpy(h->rom, rom, size);
+	h->roms = *roms;
 	h->buttons.ba = h->buttons.b = 1;
 	sm5Power(&h->now.chip, wiring->model, wiring->rBit);
-	return true;
 }
 
 static void header(const struct Handheld* h, uint32_t out[2]) {
 	uint32_t sum = 2166136261u;      // FNV-1a of the program, so that another game's state is refused
-	for (size_t i = 0; i < sizeof(h->rom); i++) {
-		sum = (sum ^ h->rom[i]) * 16777619u;
+	for (size_t i = 0; i < sizeof(h->roms); i++) {
+		sum = (sum ^ ((const uint8_t*) &h->roms)[i]) * 16777619u;
 	}
 	out[0] = STATE_VERSION;
 	out[1] = sum;

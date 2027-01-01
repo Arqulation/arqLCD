@@ -20,17 +20,25 @@ enum {
 	HH_LEVELS = SM5_GROUPS * SM5_GROUP_PINS * SM5_COMMONS,
 };
 
+enum Speaker { HH_ON_R1, HH_ON_R2, HH_ON_R1_S1 };
+enum Rows {
+	HH_ROWS_ON_S,                 // S1 to S8 choose the button rows
+	HH_ROWS_ON_R,                 // R2 to R4 do
+	HH_ROWS_FROM_S2,              // S2 to S8 do, as S1 is on the piezo
+	HH_ROWS_S5_S6_TIED,           // S1 to S4 do, and S5 or S6 for the fifth
+};
+
 // How one is wired
 struct Wiring {
 	uint8_t model;                // enum Sm5Model
 	uint8_t rBit;                 // a divider bit, or SM5_R_DIRECT
-	uint8_t speaker;              // the R pin (0, 1) the piezo is on
-	uint8_t rowsOnR;              // the button rows are chosen by R2 to R4, not by S1 to S8
+	uint8_t speaker;              // the piezo: on R1, R2, or R1 and S1 together
+	uint8_t rows;                 // enum Rows
 	uint8_t alwaysRow;            // a row that is always chosen, or HH_NO_LINE
 };
 
 struct Buttons {
-	uint8_t rows[HH_LINES];       // pressed ones, a bit for each K pin
+	uint8_t rows[HH_LINES];       // pressed ones, a bit for each K pin (KE pins above them)
 	uint8_t ba, b;                // the levels of these two pins: 1 when nothing is pressed
 	uint8_t acl;                  // the reset button
 };
@@ -45,7 +53,7 @@ struct HandheldState {
 
 struct Handheld {
 	struct Wiring wiring;
-	uint8_t rom[SM5_ROM_MAX];
+	struct Sm5Roms roms;
 	struct Buttons buttons;
 	struct HandheldState now;
 	int16_t samples[HH_FRAME_SAMPLES_MAX];
@@ -54,8 +62,8 @@ struct Handheld {
 
 static inline unsigned hhSegment(unsigned group, unsigned pin, unsigned common) { return group << 6 | pin << 2 | common; }
 
-// The battery put in, with a program of size bytes; false if it is longer than the chip can hold
-bool hhPower(struct Handheld* h, const struct Wiring* wiring, const uint8_t* rom, size_t size);
+// The battery put in
+void hhPower(struct Handheld* h, const struct Wiring* wiring, const struct Sm5Roms* roms);
 // Runs to the next picture with h->buttons held
 void hhRunFrame(struct Handheld* h);
 

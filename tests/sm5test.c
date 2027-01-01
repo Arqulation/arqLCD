@@ -19,7 +19,8 @@ static void check(bool good, const char* what) {
 	}
 }
 
-static uint8_t rom[SM5_ROM_MAX];
+static struct Sm5Roms roms;
+#define rom roms.program
 static struct Sm5xx s;
 
 // Puts bytes at a page, in the order the step counter takes them; gives the step after the last
@@ -36,15 +37,16 @@ static unsigned put(unsigned page, unsigned step, const uint8_t* bytes, unsigned
 static void begin(enum Sm5Model model) {
 	memset(rom, 0, sizeof(rom));
 	sm5Power(&s, model, model == SM5_SM510 ? 2 : SM5_R_DIRECT);
+	s.wait = 0;      // (without the half second it waits first)
 }
 
 static void cycles(unsigned n) {
-	for (unsigned i = 0; i < n * 2; i++) {
-		sm5Clock(&s, rom);
+	for (unsigned i = 0; i < n * s.cycle; i++) {
+		sm5Clock(&s, &roms);
 	}
 }
 
-enum { START_510 = 0x37, START_5A = 0x0f };      // the pages they begin at
+enum { START_510 = 0x37, START_5A = 0x0f, START_530 = 0x0f };      // the pages they begin at
 
 static void stepCounter(void) {
 	begin(SM5_SM510);
@@ -123,7 +125,7 @@ static void sleeping(void) {
 	CODE(0x10, 0x58, 0x21, 0x24);          // TIS: not skipped, as a second has gone
 	unsigned n = 0;
 	for (; s.pc >> 6 != 0x10 && n < 40000; n++) {
-		sm5Clock(&s, rom);
+		sm5Clock(&s, &roms);
 	}
 	check(n == SM5_CLOCK + 1, "it sleeps until the divider has gone round: one second");
 	cycles(2);
@@ -137,15 +139,72 @@ static void sleeping(void) {
 	check(!s.halted && s.pc == 0x400, "a button wakes it");
 }
 
+static void melodies(void) {
+	begin(SM5_SM511);
+	memset(roms.melody, 1, sizeof(roms.melody));
+	roms.melody[3] = 0x12;                 // the upper do, 62.5 ms; then the lower do sharp for 125; then the end
+	roms.melody[4] = 0x2d;
+	check(s.cycle == 4, "the SM511 begins with its slow clock");
+	CODE(START_510, 0x60, 0x36, 0x61, 0x03, 0x60, 0x31, 0x60, 0x32, 0x5d);      // fast, PRE 3, SME, TMEL, CEND
+	unsigned rises[2] = { 0, 0 }, clocks[2] = { 0, 0 };
+	for (unsigned i = 0, was = 0; i < SM5_CLOCK && s.note < 5; i++) {
+		sm5Clock(&s, &roms);
+		if (s.note == 3 || s.note == 4) {
+			rises[s.note - 3] += sm5R(&s) && !was;
+			clocks[s.note - 3]++;
+		}
+		was = sm5R(&s);
+	}
+	check(abs((int) clocks[0] - 2048) < 130 && clocks[1] == 4096, "a note's length");
+	check(rises[0] * 15.5 > clocks[0] - 32 && rises[0] * 15.5 < clocks[0] + 32, "do is 2114 Hz");
+	check(rises[1] * 59.0 > clocks[1] - 90 && rises[1] * 59.0 < clocks[1] + 90, "the lower do sharp is 555 Hz");
+	for (int i = 0; i < 9; i++) {
+		sm5Clock(&s, &roms);
+	}
+	check(s.melodyEnd && !sm5R(&s), "and the end of it");
+}
+
+static void stopwatch(void) {
+	begin(SM5_SM530);
+	CODE(START_530, 0x14, 0x15, 0x0d, 0x6b, 0x23, 0x72, 0x47, 0xc2);      // LAX 4, LAX 5 (not), ADX 13 skips LBL, SABM, SM 3, TRS 2
+	rom[14 << 6 | 2] = 0xa4;               // to page 6, step 4
+	cycles(2);
+	check(s.a == 4, "the SM530's LAX");
+	cycles(3);
+	check(s.a == 1 && s.bl == 0, "its ADX");
+	cycles(2);
+	check(s.ram[0x40] == 8 && sm5Segments(&s, 0, 0) == 8, "SABM reaches the LCD's memory");
+	cycles(2);
+	check(s.pc == (6 << 6 | 4), "its calls through page 14");
+	begin(SM5_SM530);
+	for (int i = 0; i < SM5_CLOCK; i++) {
+		sm5Clock(&s, &roms);
+	}
+	check(s.second == (2 | 4 | 8) && s.seconds == 1 && s.tenths == 0, "a second is a hundred hundredths");
+}
+
+static void starting(void) {
+	for (int model = 0; model < SM5_MODELS; model++) {
+		sm5Power(&s, model, SM5_R_DIRECT);
+		uint16_t const first = s.pc;
+		unsigned n = 0;
+		for (; s.pc == first && n < 40000; n++) {
+			sm5Clock(&s, &roms);
+		}
+		check(n == SM5_CLOCK / 2 + 1, "half a second from power to the first instruction");
+	}
+}
+
 static struct Handheld h, other;
 
 static void wholes(void) {
-	struct Wiring const w = { SM5_SM510, 2, 0, 0, HH_NO_LINE };
+	struct Wiring const w = { SM5_SM510, 2, HH_ON_R1, HH_ROWS_ON_S, HH_NO_LINE };
 	memset(rom, 0, sizeof(rom));
 	// S1 chosen, the piezo on, a segment lit, then K copied to another for ever
 	unsigned const loop = CODE(START_510, 0x63, 0x21, 0x61, 0x5f, 0x60, 0x0c, 0x5f, 0x71);
 	put(START_510, loop, (const uint8_t[]) { 0x6a, 0x10, (uint8_t) (0x80 | loop) }, 3);
-	check(hhPower(&h, &w, rom, sizeof(rom)), "power");
+	hhPower(&h, &w, &roms);
+	h.now.chip.wait = 0;
 	unsigned samples = 0, rises = 0;
 	for (int f = 0; f < 60; f++) {
 		hhRunFrame(&h);
@@ -182,12 +241,12 @@ static void damage(void) {
 	static uint8_t state[HH_STATE_SIZE];
 	srand(1);
 	for (int model = 0; model < SM5_MODELS; model++) {
-		struct Wiring const w = { (uint8_t) model, SM5_R_DIRECT, 0, model == SM5_SM5A, 3 };
-		for (int i = 0; i < 300; i++) {
-			for (unsigned b = 0; b < sizeof(rom); b++) {
-				rom[b] = (uint8_t) (rand() >> 7);
+		for (int i = 0; i < 200; i++) {
+			struct Wiring const w = { (uint8_t) model, SM5_R_DIRECT, (uint8_t) (i % 3), (uint8_t) (i % 4), 3 };
+			for (unsigned b = 0; b < sizeof(roms); b++) {
+				((uint8_t*) &roms)[b] = (uint8_t) (rand() >> 7);
 			}
-			hhPower(&h, &w, rom, sizeof(rom));
+			hhPower(&h, &w, &roms);
 			hhSaveState(&h, state);
 			for (unsigned b = 8; b < sizeof(state); b++) {
 				state[b] = (uint8_t) (rand() >> 7);
@@ -209,6 +268,9 @@ int main(void) {
 	memory();
 	calls();
 	sleeping();
+	melodies();
+	stopwatch();
+	starting();
 	wholes();
 	damage();
 	printf(failures ? "%d failed\n" : "all good\n", failures);
