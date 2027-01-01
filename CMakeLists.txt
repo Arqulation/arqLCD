@@ -51,6 +51,10 @@ target_link_libraries(setcheck arq_lcd)
 add_executable(pngtest tests/pngtest.c)
 target_link_libraries(pngtest arq_lcd ZLIB::ZLIB)
 
+# Reads sets' drawings damaged
+add_executable(glasstest tests/glasstest.c)
+target_link_libraries(glasstest arq_lcd)
+
 # The chips, buttons, sound and states; needs no game
 enable_testing()
 add_executable(sm5test tests/sm5test.c)

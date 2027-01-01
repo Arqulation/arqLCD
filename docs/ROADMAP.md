@@ -13,22 +13,22 @@ Where the core stands, what comes next, and what was decided and why.
   games) light shapes on dark, over a background picture of the player's: `arq_lcd/NAME.png` in the system folder.
 - **Tests**: `sm5test` (small programs made there; also with the sanitizers), `lcdrun` (plays a set through the core and
   checks its states), `setcheck` (presses a set's buttons at random and looks for segments without a shape), `pngtest`
-  (reads pictures, whole and damaged).
-- 174 of the 175 sets start, draw and go on exactly the same after loading a state. elbaskb has no drawing, so it does not
-  load. Twelve of them, on all five chips, were compared on x86-64, AArch64 and ARMv7: same pictures, same sound.
+  (reads pictures, whole and damaged), `glasstest` (reads damaged drawings).
+- 174 of the 175 sets start, draw and go on exactly the same after loading a state. One has no drawing, so it does not
+  load. 31 sets, on all five chips, were compared on x86-64, AArch64 and ARMv7: same pictures, same sound.
 
-Silent until asked, as the real ones: nsmw plays with sound when Right is pressed at its ready screen, and trshutvoy,
-tigarden and trspacadv once Mode has gone from the calculator to the game.
+Silent until asked, as the real ones: a wristwatch game that plays with sound only when Right is pressed at its ready
+screen, and three calculator games until Mode has gone from the calculator to the game.
 
 Run-ahead at 1, 2 and 3 frames from power-on, and rewinding, leave all of them the same (`lcdrun -a`, `-w`).
 
-naltair has a counter tube and a dosimeter. The tube's count, 0 to 15 and round again, is on row 0's K pins; the game
+One handheld has a counter tube and a dosimeter. The tube's count, 0 to 15 and round again, is on row 0's K pins; the game
 adds up its steps for 38 seconds and shows each as 0.01 microsievert an hour. The radiation is an option.
 
 The three R-Zone sets play too. That console's buttons reach the chip one at a time through a shift register, and its lamp is
 the chip's to switch; its picture is red on black, or dark on light as on the later SuperScreen, by an option.
 
-Not there yet: the sampled sounds of ktmnt2, kst25 and ktopgun2 (their sound chip has no dump), and the release files, which wait for Arqulators' shared release workflow. The app runs games on AArch64 without a window; nobody
+Not there yet: the sampled sounds of three sets (their sound chip has no dump), and the release files, which wait for Arqulators' shared release workflow. The app runs games on AArch64 without a window; nobody
 has held it yet, nor the Android one, which builds (Arqulators' app brings its touch controls). Its lists show the games' titles.
 
 ## What is in
@@ -39,8 +39,8 @@ machines with a dot screen.
 - First: the 175 sets of MAME's hh_sm510.cpp, all on Sharp's SM5xx.
 - And the three sets of rzone.cpp, on the same chips.
 - Looked through on 2027-01-01: of MAME's other handheld drivers with drawings, nearly all are glowing tubes, LEDs or dot
-  screens, and stay out. Two with a plain segment LCD are left, mcompgin (NEC uCOM-43 family) and horseran (TMS1100): a card
-  game and a betting calculator, each needing a chip of its own.
+  screens, and stay out. Two with a plain segment LCD are left, a card game (NEC uCOM-43 family) and a
+  betting calculator (TMS1100), each needing a chip of its own.
 
 The library's 175 zips against MAME 0.289's checksums: every dumped file is there, for 143 (three of these with a sound
 chip MAME has no dump of) in the set's own zip. The rest are variants whose other files are in the parent's zip, so the
