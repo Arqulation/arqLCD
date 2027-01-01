@@ -117,6 +117,10 @@ static void calls(void) {
 	check(s.pc == 0x03 << 6 && s.inSub, "the SM5A's far call");
 	cycles(2);
 	check(s.a == 2 && !s.inSub, "and back");
+	begin(SM5_SM5A);
+	CODE(START_5A, 0xc0);                  // TRS 0
+	cycles(1);
+	check(s.pc == 0x10 << 6, "its near calls go to the first page of the second half");
 }
 
 static void sleeping(void) {

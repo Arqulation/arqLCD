@@ -253,8 +253,8 @@ static void sm5a(struct Sm5xx* s, uint8_t op, uint8_t second) {
 			s->pc = (uint16_t) ((s->pc & ~0xff) | (op << 2 & 0xc0) | (op & 15));
 			return;
 		}
-		bool const far = (s->last & 0xf0) == 0x70;
-		call(s, far ? address(s->cb, page, op) : address(0, 0, op));
+		bool const far = (s->last & 0xf0) == 0x70;                   // (near, it is to the first page of the second half)
+		call(s, far ? address(s->cb, page, op) : address(1, 0, op));
 		s->inSub = 1;
 		return;
 	}

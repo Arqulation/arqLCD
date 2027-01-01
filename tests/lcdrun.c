@@ -52,8 +52,10 @@ static bool environment(unsigned command, void* data) {
 }
 
 static uint64_t hash(uint64_t h, const void* data, size_t size) {
-	for (size_t i = 0; i < size; i++) {
-		h = (h ^ ((const uint8_t*) data)[i]) * 1099511628211u;
+	for (size_t i = 0; i + 4 <= size; i += 4) {      // (everything hashed here is in fours)
+		uint32_t word;
+		memcpy(&word, (const uint8_t*) data + i, 4);
+		h = (h ^ word) * 1099511628211u;
 	}
 	return h;
 }

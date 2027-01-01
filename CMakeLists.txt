@@ -43,6 +43,10 @@ add_executable(lcdrun tests/lcdrun.c)
 target_include_directories(lcdrun PRIVATE arqulators/libretro)
 target_link_libraries(lcdrun dl)
 
+# Runs sets with buttons pressed at random and says which segments have no shape, and what never happened
+add_executable(setcheck tests/setcheck.c)
+target_link_libraries(setcheck arq_lcd)
+
 # The chips, buttons, sound and states; needs no game
 enable_testing()
 add_executable(sm5test tests/sm5test.c)
