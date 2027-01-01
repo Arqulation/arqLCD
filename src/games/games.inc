@@ -3083,7 +3083,7 @@ static const struct GameButton buttons_trshutvoy[] = {
 	{ 6, 0x02, HH_DOWN, 0, 0, 0, "Down" },
 	{ 6, 0x08, HH_BUTTON_1, 0, 0, 0, "Button 1" },
 	{ 7, 0x01, HH_KEY, 0, 'z', 0, "Mode" },
-	{ HH_ACL, 0x01, HH_KEY, 0, 'c', 0, "ACL" },
+	{ HH_ACL, 0x01, HH_RESET, 0, 'c', 0, "ACL" },
 	{ HH_B, 0x01, HH_CHEAT, 1, 0, 0, "Infinite Lives" },
 	{ 0 },
 };
@@ -3194,7 +3194,7 @@ static const struct GameButton buttons_trspacadv[] = {
 	{ 5, 0x02, HH_RIGHT, 0, 0, 0, "Right" },
 	{ 5, 0x04, HH_BUTTON_1, 0, 0, 0, "Fire" },
 	{ 7, 0x01, HH_KEY, 0, 'z', 0, "Mode" },
-	{ HH_ACL, 0x01, HH_KEY, 0, 'c', 0, "ACL" },
+	{ HH_ACL, 0x01, HH_RESET, 0, 'c', 0, "ACL" },
 	{ HH_B, 0x01, HH_CHEAT, 1, 0, 0, "Infinite Lives" },
 	{ 0 },
 };

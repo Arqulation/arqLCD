@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 // setcheck seconds set.zip...: runs each set with its buttons pressed at random (the same each time), without drawing it, and
-// prints a line: segments lit, those of them without a shape in the drawing, shapes never lit, sound, and wakes from sleep.
+// prints a line: segments lit (after the first five seconds, as many light all of them to begin with), those of them without a shape in the drawing, shapes never lit, sound, and wakes from sleep.
 
 #include "games/games.h"
 
@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
 				edges += h.samples[i] - h.samples[i - 1] > 3000;
 			}
 			for (unsigned i = 0; i < HH_LEVELS; i++) {
-				lit[i] |= h.now.level[i] > 0xc000;
+				lit[i] |= f > 300 && h.now.level[i] > 0xc000;
 			}
 		}
 		unsigned on = 0, lost = 0, never = 0;

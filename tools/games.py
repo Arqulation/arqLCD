@@ -81,6 +81,7 @@ def buttons(name):
                 if w == 'IPT_DIAL':
                     role = 'DIAL'
                 assert role, (name, w)
+                role = 'RESET' if port == 'ACL' else role
                 label = re.search(r'PORT_NAME\((?:u8)?"([^"]*)"\)', r)
                 label = re.sub(r'^P\d (Left Stick/|Right Stick/)?', '', label[1]) if label else NAMES.get(role) or role.replace('_', ' ').capitalize()
                 code = re.search(r'PORT_CODE\(KEYCODE_(\w+?)\)', r)

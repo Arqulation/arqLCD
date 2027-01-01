@@ -32,6 +32,7 @@ struct Glass {
 	uint32_t* ink;
 	size_t runCount, runRoom, inkCount, inkRoom;
 	uint8_t has[HH_LEVELS];
+	uint8_t lets[HH_LEVELS];          // the segment lets light through, and its ink is that light
 	uint8_t shown[HH_LEVELS];         // what each segment held back in the last picture
 	bool stale;
 	struct GlassLook look;
@@ -72,13 +73,23 @@ static uint32_t inkOf(const uint8_t* dot) {
 	return ink;
 }
 
+// What it lets through, where the glass is dark
+static uint32_t lightOf(const uint8_t* dot) {
+	uint32_t light = 0;
+	for (int i = 0; i < 3; i++) {
+		light = light << 8 | (uint32_t) (dot[i] * dot[3] + 127) / 255;
+	}
+	return light;
+}
+
 static bool keepRuns(struct Glass* g, int segment, const uint8_t* dots, int x0, int y0, int width, int height) {
 	for (int y = 0; y < height; y++) {
 		for (int x = 0; x < width;) {
 			size_t const first = g->inkCount;
 			int const from = x;
 			for (; x < width; x++) {
-				uint32_t const ink = inkOf(dots + (y * width + x) * 4);
+				const uint8_t* const dot = dots + (y * width + x) * 4;
+				uint32_t const ink = g->lets[segment] ? lightOf(dot) : inkOf(dot);
 				if (!ink) {
 					break;
 				}
@@ -101,7 +112,7 @@ static bool keepRuns(struct Glass* g, int segment, const uint8_t* dots, int x0, 
 }
 
 // Draws the shapes of one segment (-1: those of none) and keeps what they hold back
-static bool addSegment(struct Glass* g, NSVGrasterizer* raster, NSVGimage* image, const struct GlassPlace* place, float scale, int segment) {
+static bool addSegment(struct Glass* g, NSVGrasterizer* raster, NSVGimage* image, const struct GlassPlace* place, float scale, int segment, bool dark) {
 	float left = 1e9f, top = 1e9f, right = -1e9f, bottom = -1e9f;
 	for (NSVGshape* s = image->shapes; s; s = s->next) {
 		bool const mine = segmentOf(s->title) == segment;
@@ -130,9 +141,10 @@ static bool addSegment(struct Glass* g, NSVGrasterizer* raster, NSVGimage* image
 	nsvgRasterize(raster, image, (float) -x0, (float) -y0, scale, dots, width, height, width * 4);
 	bool good = true;
 	if (segment >= 0) {
+		g->lets[segment] = dark;
 		good = keepRuns(g, segment, dots, offX + x0, offY + y0, width, height);
 		g->has[segment] = 1;
-	} else {
+	} else if (!dark) {
 		for (int y = 0; y < height; y++) {
 			for (int x = 0; x < width; x++) {
 				g->printed[(offY + y0 + y) * g->width + offX + x0 + x] |= inkOf(dots + (y * width + x) * 4);
@@ -143,27 +155,40 @@ static bool addSegment(struct Glass* g, NSVGrasterizer* raster, NSVGimage* image
 	return good;
 }
 
-static bool addDrawing(struct Glass* g, NSVGrasterizer* raster, const struct GlassPlace* place) {
-	for (int y = place->y; y < place->y + place->height; y++) {
-		for (int x = place->x; x < place->x + place->width; x++) {
-			g->printed[y * g->width + x] = 0;
+enum { CASING = 1u << 24, DARK = 1u << 25 };      // in Glass.printed: outside every drawing, and on dark glass
+
+// Whether most of its segments are light
+static bool isDark(const NSVGimage* image) {
+	int light = 0;
+	for (const NSVGshape* s = image->shapes; s; s = s->next) {
+		if (segmentOf(s->title) >= 0 && s->fill.type == NSVG_PAINT_COLOR) {
+			unsigned const c = s->fill.color;
+			light += (c & 255) + (c >> 8 & 255) + (c >> 16 & 255) > 380 ? 1 : -1;
 		}
 	}
+	return light > 0;
+}
+
+static bool addDrawing(struct Glass* g, NSVGrasterizer* raster, const struct GlassPlace* place) {
 	NSVGimage* const image = nsvgParse(place->drawing, "px", 72);
 	bool good = image && image->width > 0 && image->height > 0;
+	bool const dark = good && isDark(image);
+	for (int y = place->y; y < place->y + place->height; y++) {
+		for (int x = place->x; x < place->x + place->width; x++) {
+			g->printed[y * g->width + x] = dark ? DARK : 0;
+		}
+	}
 	uint8_t there[HH_LEVELS + 1] = { 0 };
 	for (NSVGshape* s = good ? image->shapes : NULL; s; s = s->next) {
 		there[segmentOf(s->title) + 1] = 1;
 	}
 	for (int i = 0; good && i <= HH_LEVELS; i++) {
 		float const scale = fminf((float) place->width / image->width, (float) place->height / image->height);
-		good = !there[i] || addSegment(g, raster, image, place, scale, i - 1);
+		good = !there[i] || addSegment(g, raster, image, place, scale, i - 1, dark);
 	}
 	nsvgDelete(image);
 	return good;
 }
-
-enum { CASING = 1u << 24 };      // in Glass.printed: outside every drawing
 
 struct Glass* glassNew(const struct GlassPlace* places, unsigned count, int width, int height) {
 	struct Glass* const g = calloc(1, sizeof(*g));
@@ -216,10 +241,20 @@ static inline uint32_t through(uint32_t light, uint32_t ink, uint32_t hold) {
 	return out;
 }
 
+// And what a segment that lets hold of 255 of its light through adds
+static inline uint32_t added(uint32_t light, uint32_t ink, uint32_t hold) {
+	uint32_t out = 0;
+	for (int i = 16; i >= 0; i -= 8) {
+		uint32_t const sum = (light >> i & 255) + ((ink >> i & 255) * hold + 127) / 255;
+		out |= (sum > 255 ? 255 : sum) << i;
+	}
+	return out;
+}
+
 void glassLook(struct Glass* g, const struct GlassLook* look) {
 	g->look = *look;
 	for (size_t i = 0; i < (size_t) g->width * (size_t) g->height; i++) {
-		g->plate[i] = g->printed[i] & CASING ? look->casing : through(look->plate, g->printed[i], look->lit);
+		g->plate[i] = g->printed[i] & CASING ? look->casing : g->printed[i] & DARK ? look->darkPlate : through(look->plate, g->printed[i], look->lit);
 	}
 	g->stale = true;
 }
@@ -242,7 +277,8 @@ const uint32_t* glassDraw(struct Glass* g, const uint16_t levels[HH_LEVELS]) {
 		const struct Run* const r = &g->runs[i];
 		uint32_t const hold = g->shown[r->segment];
 		for (unsigned n = 0; hold && n < r->count; n++) {
-			g->picture[r->at + n] = through(g->picture[r->at + n], g->ink[r->ink + n], hold);
+			uint32_t* const dot = &g->picture[r->at + n];
+			*dot = g->lets[r->segment] ? added(*dot, g->ink[r->ink + n], hold) : through(*dot, g->ink[r->ink + n], hold);
 		}
 	}
 	return g->picture;

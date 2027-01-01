@@ -4,6 +4,7 @@
 #include "games/games.h"
 
 #include <file/archive_file.h>
+#include <lists/string_list.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,6 +26,28 @@ static void* fromArchive(const char* archive, const char* name, size_t* size) {
 	return data;
 }
 
+// The file f in an archive, by its name or else by its checksum: variants share files that each calls by its own name
+static void* fileIn(const char* archive, const struct GameFile* f, size_t* size) {
+	void* data = fromArchive(archive, f->name, size);
+	if (data && crc32(0, data, (uInt) *size) == f->crc) {
+		return data;
+	}
+	struct string_list* const list = file_archive_get_file_list(archive, NULL);
+	void* same = NULL;
+	for (size_t i = 0; list && !same && i < list->size; i++) {
+		char inner[PATH];
+		if (snprintf(inner, sizeof(inner), "%s#%s", archive, list->elems[i].data) < (int) sizeof(inner) && file_archive_get_file_crc32(inner) == f->crc) {
+			same = fromArchive(archive, list->elems[i].data, size);
+		}
+	}
+	string_list_free(list);
+	if (same) {
+		free(data);
+		return same;
+	}
+	return data;
+}
+
 static bool readable(const char* path) {
 	FILE* const f = fopen(path, "rb");
 	if (f) {
@@ -33,9 +56,9 @@ static bool readable(const char* path) {
 	return f != NULL;
 }
 
-// The file called name in the set's archive, or in its parent's beside it
-static void* find(const char* path, const struct Game* game, const char* name, size_t* size) {
-	void* const own = fromArchive(path, name, size);
+// The file in the set's archive, or in its parent's beside it
+static void* find(const char* path, const struct Game* game, const struct GameFile* f, size_t* size) {
+	void* const own = fileIn(path, f, size);
 	if (own || !*game->parent) {
 		return own;
 	}
@@ -45,7 +68,7 @@ static void* find(const char* path, const struct Game* game, const char* name, s
 		char beside[PATH];
 		if (snprintf(beside, sizeof(beside), "%.*s%s.%s", slash ? (int) (slash - path) + 1 : 0, path, game->parent, kinds[i]) < (int) sizeof(beside) &&
 			readable(beside)) {
-			return fromArchive(beside, name, size);
+			return fileIn(beside, f, size);
 		}
 	}
 	return NULL;
@@ -72,7 +95,7 @@ bool setLoad(struct Set* set, const char* path, char* text, size_t size) {
 	}
 	for (const struct GameFile* f = set->game->files; f->kind; f++) {
 		size_t length = 0;
-		uint8_t* const data = find(path, set->game, f->name, &length);
+		uint8_t* const data = find(path, set->game, f, &length);
 		if (!data) {
 			bool const parent = *set->game->parent != 0;
 			snprintf(text, size, "%s is missing%s%s%s", f->name, parent ? ": it may be in " : "", set->game->parent, parent ? ".zip, which belongs beside this one" : "");

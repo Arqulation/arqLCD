@@ -4,7 +4,8 @@
 #ifndef GLASS_H
 #define GLASS_H
 
-// The picture: a light plate behind segments that hold back its light, each as far as it is dark.
+// The picture: a light plate behind segments that hold back its light, each as far as it is dark. The tabletop games' glass is the other
+// way round, dark with segments that let light through: their drawings have light shapes, and are shown so.
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -17,8 +18,9 @@ struct GlassPlace {                   // where a drawing goes
 };
 struct GlassLook {
 	uint32_t plate;                   // XRGB: the LCD's own colour
+	uint32_t darkPlate;               // and of the kind that is dark
 	uint32_t casing;                  // between two screens
-	uint8_t unlit, lit;               // how much light a clear and a dark segment hold back, of 255
+	uint8_t unlit, lit;               // how much light a segment that is off and one that is on hold back (or let through), of 255
 };
 
 struct Glass;

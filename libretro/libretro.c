@@ -77,7 +77,7 @@ static void readOptions(void) {
 	const char* const lit = optionValue(environ_cb, "arq_lcd_lit");
 	if (glass) {
 		glassLook(glass, &(struct GlassLook) {
-			.plate = (uint32_t) optionChoice(environ_cb, "arq_lcd_plate", plates, 4, plates[0].number), .casing = 0x202224,
+			.plate = (uint32_t) optionChoice(environ_cb, "arq_lcd_plate", plates, 4, plates[0].number), .darkPlate = 0x14161a, .casing = 0x3a3d40,
 			.unlit = (uint8_t) (unlit ? atoi(unlit) : 6), .lit = (uint8_t) (lit ? atoi(lit) : 230),
 		});
 	}
