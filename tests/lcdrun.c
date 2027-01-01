@@ -1,0 +1,201 @@
+/* Copyright (c) 2027 Magnominus
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+
+// lcdrun core.so set.zip [-n frames] [-p prefix] [-e every] [-s] [-o key=value] [-k frame:button[:frames]]...
+// Plays a set through the libretro core. -p writes pictures (.ppm), one every -e frames and the last; -s goes back 20 frames by a state
+// once a second and checks the same comes again; -k presses a button (as libretro names it: a, b, up, start, l...).
+// Ends with a line: the set, how many pictures differed from the one before, how many segments moved, and hashes of it all.
+
+#include "libretro.h"
+
+#include <dlfcn.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { MAX_KEYS = 200, MAX_OPTIONS = 20 };
+static struct { int from, to; unsigned id; } keys[MAX_KEYS];
+static const char* optionsSet[MAX_OPTIONS];
+static int keyCount, optionCount, frame;
+static const uint32_t* picture;
+static unsigned width, height;
+static uint64_t sound;
+static long loud;
+
+static void say(enum retro_log_level level, const char* format, ...) {
+	va_list args;
+	va_start(args, format);
+	vfprintf(stderr, format, args);
+	va_end(args);
+	(void) level;
+}
+
+static bool environment(unsigned command, void* data) {
+	switch (command) {
+	case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: return true;
+	case RETRO_ENVIRONMENT_GET_LOG_INTERFACE: ((struct retro_log_callback*) data)->log = say; return true;
+	case RETRO_ENVIRONMENT_GET_VARIABLE: {
+		struct retro_variable* const v = data;
+		v->value = NULL;
+		for (int i = 0; i < optionCount; i++) {
+			size_t const n = strlen(v->key);
+			if (!strncmp(optionsSet[i], v->key, n) && optionsSet[i][n] == '=') {
+				v->value = optionsSet[i] + n + 1;
+			}
+		}
+		return v->value != NULL;
+	}
+	}
+	return false;
+}
+
+static uint64_t hash(uint64_t h, const void* data, size_t size) {
+	for (size_t i = 0; i < size; i++) {
+		h = (h ^ ((const uint8_t*) data)[i]) * 1099511628211u;
+	}
+	return h;
+}
+
+static void video(const void* data, unsigned w, unsigned h, size_t pitch) { picture = data; width = w; height = h; (void) pitch; }
+static void sample(int16_t l, int16_t r) { (void) l, (void) r; }
+static size_t batch(const int16_t* data, size_t frames) {
+	sound = hash(sound, data, frames * 4);
+	for (size_t i = 1; i < frames; i++) {
+		loud += abs(data[i * 2] - data[i * 2 - 2]) > 3000;
+	}
+	return frames;
+}
+static void poll(void) {}
+static int16_t state(unsigned port, unsigned device, unsigned index, unsigned id) {
+	(void) index;
+	for (int i = 0; device == RETRO_DEVICE_JOYPAD && !port && i < keyCount; i++) {
+		if (keys[i].id == id && frame >= keys[i].from && frame < keys[i].to) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static void write(const char* prefix) {
+	char name[4096];
+	snprintf(name, sizeof(name), "%s-%05d.ppm", prefix, frame);
+	FILE* const f = fopen(name, "wb");
+	if (!f) {
+		return;
+	}
+	fprintf(f, "P6\n%u %u\n255\n", width, height);
+	for (size_t i = 0; i < (size_t) width * height; i++) {
+		fputc(picture[i] >> 16 & 255, f);
+		fputc(picture[i] >> 8 & 255, f);
+		fputc(picture[i] & 255, f);
+	}
+	fclose(f);
+}
+
+int main(int argc, char** argv) {
+	static const char* const names[] = { "b", "y", "select", "start", "up", "down", "left", "right", "a", "x", "l", "r", "l2", "r2", "l3", "r3" };
+	int frames = 600, every = 0;
+	const char* prefix = NULL;
+	bool states = false;
+	if (argc < 3) {
+		return 2;
+	}
+	for (int i = 3; i < argc; i++) {
+		if (!strcmp(argv[i], "-s")) {
+			states = true;
+		} else if (i + 1 < argc && argv[i][0] == '-') {
+			const char* const v = argv[++i];
+			char name[16];
+			int from, length = 6;
+			switch (argv[i - 1][1]) {
+			case 'n': frames = atoi(v); break;
+			case 'e': every = atoi(v); break;
+			case 'p': prefix = v; break;
+			case 'o': optionsSet[optionCount < MAX_OPTIONS ? optionCount++ : 0] = v; break;
+			case 'k':
+				if (sscanf(v, "%d:%15[a-z0-9]:%d", &from, name, &length) >= 2 && keyCount < MAX_KEYS) {
+					for (unsigned id = 0; id < 16; id++) {
+						if (!strcmp(names[id], name)) {
+							keys[keyCount].from = from;
+							keys[keyCount].to = from + length;
+							keys[keyCount++].id = id;
+						}
+					}
+				}
+			}
+		}
+	}
+	void* const core = dlopen(argv[1], RTLD_NOW);
+	if (!core) {
+		fprintf(stderr, "%s\n", dlerror());
+		return 2;
+	}
+#define CALL(name, type) ((type) dlsym(core, name))
+	CALL("retro_set_environment", void (*)(retro_environment_t))(environment);
+	CALL("retro_init", void (*)(void))();
+	CALL("retro_set_video_refresh", void (*)(retro_video_refresh_t))(video);
+	CALL("retro_set_audio_sample", void (*)(retro_audio_sample_t))(sample);
+	CALL("retro_set_audio_sample_batch", void (*)(retro_audio_sample_batch_t))(batch);
+	CALL("retro_set_input_poll", void (*)(retro_input_poll_t))(poll);
+	CALL("retro_set_input_state", void (*)(retro_input_state_t))(state);
+	void (*const run)(void) = CALL("retro_run", void (*)(void));
+	size_t const size = (CALL("retro_serialize_size", size_t (*)(void)))();
+	struct retro_game_info const game = { argv[2], NULL, 0, NULL };
+	if (!CALL("retro_load_game", bool (*)(const struct retro_game_info*))(&game)) {
+		printf("%s: NOT LOADED\n", argv[2]);
+		return 1;
+	}
+	(void) size;
+	size_t const stateSize = (CALL("retro_serialize_size", size_t (*)(void)))();
+	void* const saved = malloc(stateSize);
+	void* const end = malloc(stateSize);
+	void* const again = malloc(stateSize);
+	bool (*const save)(void*, size_t) = CALL("retro_serialize", bool (*)(void*, size_t));
+	bool (*const load)(const void*, size_t) = CALL("retro_unserialize", bool (*)(const void*, size_t));
+	uint64_t pictures = 14695981039346656037u, last = 0;
+	int changes = 0, bad = 0;
+	sound = pictures;
+	for (frame = 0; frame < frames; frame++) {
+		if (states && frame % 60 == 30 && frame + 20 < frames) {
+			int const here = frame;
+			uint64_t const before = sound;
+			long const loudBefore = loud;
+			save(saved, stateSize);
+			for (; frame < here + 20; frame++) {
+				run();
+			}
+			save(end, stateSize);
+			uint64_t const first = sound, firstPicture = hash(1, picture, (size_t) width * height * 4);
+			bad += !load(saved, stateSize);
+			sound = before;
+			loud = loudBefore;
+			for (frame = here; frame < here + 20; frame++) {
+				run();
+			}
+			save(again, stateSize);
+			bad += sound != first || firstPicture != hash(1, picture, (size_t) width * height * 4) || memcmp(end, again, stateSize);
+			load(saved, stateSize);
+			sound = before;
+			loud = loudBefore;
+			frame = here;
+		}
+		run();
+		uint64_t const now = hash(14695981039346656037u, picture, (size_t) width * height * 4);
+		changes += now != last;
+		last = now;
+		pictures = hash(pictures, &now, sizeof(now));
+		if (prefix && ((every && frame % every == 0) || frame + 1 == frames)) {
+			write(prefix);
+		}
+	}
+	const char* const slash = strrchr(argv[2], '/');
+	printf("%s %ux%u pictures %d sound %ld hash %016llx %016llx%s\n", slash ? slash + 1 : argv[2], width, height, changes, loud,
+		(unsigned long long) pictures, (unsigned long long) sound, !states ? "" : bad ? " STATES DIFFER" : " states good");
+	CALL("retro_unload_game", void (*)(void))();
+	free(saved);
+	free(end);
+	free(again);
+	return bad != 0;
+}

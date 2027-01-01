@@ -1,0 +1,34 @@
+/* Copyright (c) 2027 Magnominus
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+#ifndef GLASS_H
+#define GLASS_H
+
+// The picture: a light plate behind segments that hold back its light, each as far as it is dark.
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "handheld/handheld.h"
+
+struct GlassPlace {                   // where a drawing goes
+	char* drawing;                    // an .svg as text, whose shapes are named group.pin.common; it is changed in reading
+	int x, y, width, height;
+};
+struct GlassLook {
+	uint32_t plate;                   // XRGB: the LCD's own colour
+	uint32_t casing;                  // between two screens
+	uint8_t unlit, lit;               // how much light a clear and a dark segment hold back, of 255
+};
+
+struct Glass;
+// NULL without memory, or if a drawing can't be read
+struct Glass* glassNew(const struct GlassPlace* places, unsigned count, int width, int height);
+void glassFree(struct Glass* glass);
+void glassLook(struct Glass* glass, const struct GlassLook* look);
+// The picture, width * height XRGB, for how dark each segment is
+const uint32_t* glassDraw(struct Glass* glass, const uint16_t levels[HH_LEVELS]);
+// Whether the drawings have a shape for a segment
+bool glassHas(const struct Glass* glass, unsigned segment);
+
+#endif

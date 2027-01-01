@@ -1,6 +1,6 @@
 display_name = "LCD Handhelds (arqLCD)"
 authors = "Magnominus"
-supported_extensions = "zip"
+supported_extensions = "zip|7z"
 corename = "arqLCD"
 manufacturer = "Various"
 categories = "Emulator"

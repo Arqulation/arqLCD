@@ -3,14 +3,13 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "libretro.h"
 #include "files.h"
-#include "handheld/handheld.h"
+#include "games/games.h"
+#include "glass/glass.h"
+#include "options.h"
+#include "stickdpad.h"
 
+#include <stdlib.h>
 #include <string.h>
-
-// The skeleton: everything a frontend asks for, around a handheld. Which handheld a set is, and its drawing, come with the
-// list of games (docs/ROADMAP.md); until then no set is known, and loading says so.
-
-enum { WIDTH = 640, HEIGHT = 480 };
 
 static retro_environment_t environ_cb;
 static retro_video_refresh_t video_cb;
@@ -20,12 +19,165 @@ static retro_input_state_t input_state_cb;
 static retro_log_printf_t logger;
 
 static struct Handheld handheld;
+static struct Set set;
+static struct Glass* glass;
+static int width, height;
 static bool loaded;
-static uint32_t picture[WIDTH * HEIGHT];
+
+// --- The options
+
+static struct retro_core_option_v2_definition optionDefinitions[] = {
+	{ "arq_lcd_factory_switch", "Factory Test Switch", NULL,
+		"Many of these games have a pair of contacts inside, never fitted with a switch, that the factory used for testing. "
+		"On joins them: no misses, more points or the like, by the game.",
+		NULL, "system", { { "disabled", "Off" }, { "enabled", "On" }, { NULL, NULL } }, "disabled" },
+	{ "arq_lcd_resolution", "Resolution", NULL,
+		"The height of the picture in dots. The shapes are drawn sharp at any size. Applies on Restart.",
+		NULL, "video", { { "480", "480" }, { "720", "720" }, { "960", "960" }, { "1080", "1080" }, { "1440", "1440" }, { NULL, NULL } }, "720" },
+	{ "arq_lcd_screens", "Two Screens", NULL,
+		"How a handheld with two screens is shown. Applies on Restart.",
+		NULL, "video", { { "real", "As on the Handheld" }, { "over_under", "Over and Under" }, { "side_by_side", "Side by Side" }, { NULL, NULL } }, "real" },
+	{ "arq_lcd_plate", "LCD Color", NULL,
+		"The color of the LCD behind the shapes.",
+		NULL, "video_lcd", { { "green", "Pale Green" }, { "silver", "Silver" }, { "warm", "Warm Gray" }, { "white", "White" }, { NULL, NULL } }, "green" },
+	{ "arq_lcd_unlit", "Unlit Shapes", NULL,
+		"How much the shapes that are off can be seen, as on a real LCD held at an angle.",
+		NULL, "video_lcd", { { "0", "Off" }, { "6", "Faint" }, { "13", "Clear" }, { "26", "Strong" }, { NULL, NULL } }, "6" },
+	{ "arq_lcd_lit", "Darkness", NULL,
+		"How dark the shapes that are on are.",
+		NULL, "video_lcd", { { "170", "Light" }, { "205", "Medium" }, { "230", "Dark" }, { "255", "Black" }, { NULL, NULL } }, "230" },
+	{ "arq_lcd_left_stick_dpad", "Left Stick as D-Pad", NULL,
+		"The left stick presses the D-pad too. Off: the game ignores the left stick.",
+		NULL, "input", { { "enabled", "On" }, { "disabled", "Off" }, { NULL, NULL } }, "enabled" },
+	{ "arq_lcd_keep", "Keep Time and Scores", NULL,
+		"Carries on from where the game was last left, clock and high scores too, as with the battery left in. Off: each start is with a new battery.",
+		NULL, "media", { { "enabled", "On" }, { "disabled", "Off" }, { NULL, NULL } }, "enabled" },
+	{ NULL, NULL, NULL, NULL, NULL, NULL, { { NULL, NULL } }, NULL },
+};
+
+static struct retro_core_option_v2_category categories[] = {
+	{ "system", "System", "The handheld." },
+	{ "video", "Video", "The picture's size and layout." },
+	{ "video_lcd", "Video: LCD Effects", "How the LCD looks." },
+	{ "input", "Input", "The buttons." },
+	{ "media", "Media and Saves", "What is kept between runs." },
+	{ NULL, NULL, NULL },
+};
+static struct retro_core_options_v2 options = { categories, optionDefinitions };
+
+static bool factorySwitch, stickDpad, keep;
+
+static void readOptions(void) {
+	static const struct OptionChoice plates[] = { { "green", 0xc3ccb4 }, { "silver", 0xc4c8ca }, { "warm", 0xcdc8ba }, { "white", 0xffffff } };
+	optionsRefresh(environ_cb);
+	factorySwitch = optionIs(environ_cb, "arq_lcd_factory_switch", "enabled");
+	stickDpad = !optionIs(environ_cb, "arq_lcd_left_stick_dpad", "disabled");
+	keep = !optionIs(environ_cb, "arq_lcd_keep", "disabled");
+	const char* const unlit = optionValue(environ_cb, "arq_lcd_unlit");
+	const char* const lit = optionValue(environ_cb, "arq_lcd_lit");
+	if (glass) {
+		glassLook(glass, &(struct GlassLook) {
+			.plate = (uint32_t) optionChoice(environ_cb, "arq_lcd_plate", plates, 4, plates[0].number), .casing = 0x202224,
+			.unlit = (uint8_t) (unlit ? atoi(unlit) : 6), .lit = (uint8_t) (lit ? atoi(lit) : 230),
+		});
+	}
+}
+
+// --- The buttons
+
+enum { PADS = 2, MAX_BUTTONS = 64, NOWHERE = 0xff };
+static uint8_t places[MAX_BUTTONS];       // where on a pad each of the game's buttons is
+
+#define PAD(x) RETRO_DEVICE_ID_JOYPAD_##x
+
+// Where each kind of button would go, best first; it takes the first that is free
+static const uint8_t wishes[][5] = {
+	[HH_UP] = { PAD(UP), NOWHERE }, [HH_DOWN] = { PAD(DOWN), NOWHERE }, [HH_LEFT] = { PAD(LEFT), NOWHERE }, [HH_RIGHT] = { PAD(RIGHT), NOWHERE },
+	[HH_UP_2] = { PAD(X), NOWHERE }, [HH_DOWN_2] = { PAD(B), NOWHERE }, [HH_LEFT_2] = { PAD(Y), NOWHERE }, [HH_RIGHT_2] = { PAD(A), NOWHERE },
+	[HH_BUTTON_1] = { PAD(A), PAD(B), PAD(R2), NOWHERE }, [HH_BUTTON_2] = { PAD(B), PAD(Y), PAD(L2), NOWHERE },
+	[HH_BUTTON_3] = { PAD(Y), PAD(X), PAD(R2), NOWHERE }, [HH_BUTTON_4] = { PAD(X), PAD(L2), PAD(R2), NOWHERE },
+	[HH_BUTTON_5] = { PAD(L2), PAD(L), NOWHERE }, [HH_BUTTON_6] = { PAD(R2), PAD(R), NOWHERE },
+	[HH_BUTTON_7] = { PAD(L), PAD(L3), NOWHERE }, [HH_BUTTON_8] = { PAD(R), PAD(R3), NOWHERE },
+	[HH_GAME_A] = { PAD(L), PAD(L2), NOWHERE }, [HH_GAME_B] = { PAD(R), PAD(R2), NOWHERE },
+	[HH_SELECT] = { PAD(SELECT), NOWHERE }, [HH_ALARM] = { PAD(START), PAD(L2), PAD(L3), NOWHERE }, [HH_START] = { PAD(START), NOWHERE },
+	[HH_POWER_OFF] = { PAD(L), PAD(L2), PAD(L3), NOWHERE }, [HH_SOUND] = { PAD(R), PAD(R2), PAD(L3), NOWHERE },
+	[HH_HOUR] = { PAD(L2), PAD(L), PAD(L3), NOWHERE }, [HH_MINUTE] = { PAD(R2), PAD(R), PAD(L3), NOWHERE }, [HH_RESET] = { PAD(R3), NOWHERE },
+};
+
+static void placeButtons(void) {
+	static struct retro_input_descriptor d[MAX_BUTTONS + 1];
+	unsigned taken[PADS] = { 0 }, n = 0, count = 0;
+	for (const struct GameButton* b = set.game->buttons; b->role && count < MAX_BUTTONS; b++, count++) {
+		unsigned const pad = b->player < PADS ? b->player : 0;
+		places[count] = NOWHERE;
+		for (unsigned i = 0; b->role < HH_KEY && i < 5 && wishes[b->role][i] != NOWHERE; i++) {
+			if (!(taken[pad] >> wishes[b->role][i] & 1)) {
+				places[count] = wishes[b->role][i];
+				break;
+			}
+		}
+		if (places[count] != NOWHERE) {
+			taken[pad] |= 1u << places[count];
+			d[n++] = (struct retro_input_descriptor) { pad, RETRO_DEVICE_JOYPAD, 0, places[count], b->name };
+		}
+	}
+	// The keys of those with a keyboard, on what is left of the pad as far as it goes
+	static const uint8_t spare[] = { PAD(A), PAD(B), PAD(X), PAD(Y), PAD(START), PAD(SELECT), PAD(L), PAD(R), PAD(UP), PAD(DOWN), PAD(LEFT), PAD(RIGHT), PAD(L2), PAD(R2), PAD(L3) };
+	count = 0;
+	for (const struct GameButton* b = set.game->buttons; b->role && count < MAX_BUTTONS; b++, count++) {
+		for (unsigned i = 0; b->role == HH_KEY && i < sizeof(spare); i++) {
+			if (!(taken[0] >> spare[i] & 1)) {
+				places[count] = spare[i];
+				taken[0] |= 1u << spare[i];
+				d[n++] = (struct retro_input_descriptor) { 0, RETRO_DEVICE_JOYPAD, 0, spare[i], b->name };
+				break;
+			}
+		}
+	}
+	d[n] = (struct retro_input_descriptor) { 0 };
+	environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, d);
+}
+
+static void readInput(void) {
+	unsigned held[PADS] = { 0 }, n = 0;
+	for (unsigned port = 0; port < PADS; port++) {
+		for (unsigned id = 0; id <= PAD(R3); id++) {
+			held[port] |= input_state_cb(port, RETRO_DEVICE_JOYPAD, 0, id) ? 1u << id : 0;
+		}
+		held[port] |= stickDpad ? stickDpadHeld(input_state_cb, port) : 0;
+	}
+	gameRest(set.game, &handheld.buttons);
+	for (const struct GameButton* b = set.game->buttons; b->role && n < MAX_BUTTONS; b++, n++) {
+		bool const pressed = b->role == HH_CHEAT ? factorySwitch
+			: (places[n] != NOWHERE && (held[b->player < PADS ? b->player : 0] >> places[n] & 1)) ||
+			(b->key && input_state_cb(0, RETRO_DEVICE_KEYBOARD, 0, (unsigned char) b->key));
+		if (pressed) {
+			gamePress(b, &handheld.buttons);
+		}
+	}
+}
+
+// --- What is kept between runs: the chip as it was left, which the frontend keeps as the save file
+
+static uint8_t kept[HH_STATE_SIZE];
+static bool keptRead;
+
+// (the frontend fills it in between loading the game and the first frame)
+static void takeKept(void) {
+	if (!keptRead) {
+		keptRead = true;
+		if (keep) {
+			hhLoadState(&handheld, kept, sizeof(kept));
+		}
+	}
+}
+
+// --- The frontend
 
 void retro_set_environment(retro_environment_t cb) {
 	environ_cb = cb;
 	arqVfsSetup(cb);
+	optionsGive(cb, &options);
 	struct retro_log_callback log;
 	logger = cb(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &log) ? log.log : NULL;
 }
@@ -44,7 +196,7 @@ void retro_get_system_info(struct retro_system_info* info) {
 	memset(info, 0, sizeof(*info));
 	info->library_name = "arqLCD";
 	info->library_version = "0.1";
-	info->valid_extensions = "zip";
+	info->valid_extensions = "zip|7z";
 	// (a set is known by its name, and all its files are needed)
 	info->need_fullpath = true;
 	info->block_extract = true;
@@ -52,9 +204,9 @@ void retro_get_system_info(struct retro_system_info* info) {
 
 void retro_get_system_av_info(struct retro_system_av_info* info) {
 	memset(info, 0, sizeof(*info));
-	info->geometry.base_width = info->geometry.max_width = WIDTH;
-	info->geometry.base_height = info->geometry.max_height = HEIGHT;
-	info->geometry.aspect_ratio = (float) WIDTH / HEIGHT;
+	info->geometry.base_width = info->geometry.max_width = (unsigned) width;
+	info->geometry.base_height = info->geometry.max_height = (unsigned) height;
+	info->geometry.aspect_ratio = height ? (float) width / (float) height : 1;
 	info->timing.fps = HH_FRAMES;
 	info->timing.sample_rate = HH_RATE;
 }
@@ -63,13 +215,49 @@ unsigned retro_get_region(void) { return RETRO_REGION_NTSC; }
 
 void retro_run(void) {
 	input_poll_cb();
+	bool updated = false;
+	if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated) {
+		readOptions();
+	}
+	takeKept();
+	readInput();
 	hhRunFrame(&handheld);
+	hhSaveState(&handheld, kept);
 	int16_t stereo[HH_FRAME_SAMPLES_MAX * 2];
 	for (unsigned i = 0; i < handheld.sampleCount; i++) {
 		stereo[i * 2] = stereo[i * 2 + 1] = handheld.samples[i];
 	}
 	audio_batch_cb(stereo, handheld.sampleCount);
-	video_cb(picture, WIDTH, HEIGHT, WIDTH * sizeof(*picture));
+	video_cb(glassDraw(glass, handheld.now.level), (unsigned) width, (unsigned) height, (size_t) width * 4);
+}
+
+// Where the screens go in a picture as high as the option says, or as wide as 16:9 of that when they are wider
+static bool makeGlass(void) {
+	const struct Game* const g = set.game;
+	const char* const wanted = optionValue(environ_cb, "arq_lcd_resolution");
+	int const room = wanted && atoi(wanted) >= 240 && atoi(wanted) <= 2160 ? atoi(wanted) : 720;
+	bool const beside = g->screens == 3 || optionIs(environ_cb, "arq_lcd_screens", "side_by_side") ||
+		(g->shape == HH_SIDE_BY_SIDE && !optionIs(environ_cb, "arq_lcd_screens", "over_under"));
+	double wide = 0, high = 0;
+	for (unsigned i = 0; i < g->screens; i++) {
+		double const w = g->sizes[i].width, h = g->sizes[i].height;
+		wide = beside ? wide + w : w > wide ? w : wide;
+		high = beside ? h > high ? h : high : high + h;
+	}
+	int const gap = g->screens > 1 ? room / 40 : 0, gaps = gap * (g->screens - 1);
+	double const byHeight = (room - (beside ? 0 : gaps)) / high, byWidth = (room * 16 / 9 - (beside ? gaps : 0)) / wide;
+	double const scale = byHeight < byWidth ? byHeight : byWidth;
+	struct GlassPlace p[HH_SCREENS];
+	width = (int) (wide * scale) + (beside ? gaps : 0);
+	height = (int) (high * scale) + (beside ? 0 : gaps);
+	int at = 0;
+	for (unsigned i = 0; i < g->screens; i++) {
+		int const w = (int) (g->sizes[i].width * scale), h = (int) (g->sizes[i].height * scale);
+		p[i] = (struct GlassPlace) { set.drawings[i], beside ? at : (width - w) / 2, beside ? (height - h) / 2 : at, w, h };
+		at += (beside ? w : h) + gap;
+	}
+	glass = glassNew(p, g->screens, width, height);
+	return glass != NULL;
 }
 
 bool retro_load_game(const struct retro_game_info* game) {
@@ -77,8 +265,27 @@ bool retro_load_game(const struct retro_game_info* game) {
 	if (!game || !game->path || !environ_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format)) {
 		return false;
 	}
-	arqLoadError(environ_cb, logger, "arqLCD", "this set isn't in the list of games yet");
-	return false;
+	char text[512];
+	if (!setLoad(&set, game->path, text, sizeof(text))) {
+		arqLoadError(environ_cb, logger, "arqLCD", "%s", text);
+		return false;
+	}
+	if (*text && logger) {
+		logger(RETRO_LOG_WARN, "arqLCD: %s\n", text);
+	}
+	bool const good = makeGlass();
+	setFree(&set);
+	if (!good) {
+		arqLoadError(environ_cb, logger, "arqLCD", "its LCD drawing can't be read");
+		return false;
+	}
+	readOptions();
+	hhPower(&handheld, &set.game->wiring, &set.roms);
+	memset(kept, 0, sizeof(kept));
+	keptRead = false;
+	placeButtons();
+	loaded = true;
+	return true;
 }
 
 bool retro_load_game_special(unsigned type, const struct retro_game_info* info, size_t num) {
@@ -86,14 +293,16 @@ bool retro_load_game_special(unsigned type, const struct retro_game_info* info, 
 	return false;
 }
 
-void retro_unload_game(void) { loaded = false; }
+void retro_unload_game(void) {
+	glassFree(glass);
+	glass = NULL;
+	loaded = false;
+}
 
 // Taking the battery out and putting it back
 void retro_reset(void) {
-	struct Wiring const wiring = handheld.wiring;
-	static struct Sm5Roms roms;
-	roms = handheld.roms;
-	hhPower(&handheld, &wiring, &roms);
+	keptRead = true;
+	hhPower(&handheld, &set.game->wiring, &set.roms);
 }
 
 size_t retro_serialize_size(void) { return loaded ? HH_STATE_SIZE : 0; }
@@ -102,13 +311,26 @@ bool retro_serialize(void* data, size_t size) {
 	if (!loaded || size < HH_STATE_SIZE) {
 		return false;
 	}
+	takeKept();
 	hhSaveState(&handheld, data);
 	return true;
 }
 
-bool retro_unserialize(const void* data, size_t size) { return loaded && hhLoadState(&handheld, data, size); }
+bool retro_unserialize(const void* data, size_t size) {
+	if (!loaded || !hhLoadState(&handheld, data, size)) {
+		return false;
+	}
+	keptRead = true;
+	return true;
+}
 
 void retro_cheat_reset(void) {}
 void retro_cheat_set(unsigned index, bool enabled, const char* code) { (void) index, (void) enabled, (void) code; }
-void* retro_get_memory_data(unsigned id) { return loaded && id == RETRO_MEMORY_SYSTEM_RAM ? handheld.now.chip.ram : NULL; }
-size_t retro_get_memory_size(unsigned id) { return loaded && id == RETRO_MEMORY_SYSTEM_RAM ? sizeof(handheld.now.chip.ram) : 0; }
+
+void* retro_get_memory_data(unsigned id) {
+	return !loaded ? NULL : id == RETRO_MEMORY_SYSTEM_RAM ? (void*) handheld.now.chip.ram : id == RETRO_MEMORY_SAVE_RAM ? kept : NULL;
+}
+
+size_t retro_get_memory_size(unsigned id) {
+	return !loaded ? 0 : id == RETRO_MEMORY_SYSTEM_RAM ? sizeof(handheld.now.chip.ram) : id == RETRO_MEMORY_SAVE_RAM ? sizeof(kept) : 0;
+}

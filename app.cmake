@@ -15,7 +15,7 @@ set(APP_COMMENT "Handheld LCD game emulator")
 set(APP_MIME application/zip)
 set(APP_WINDOW 640 480)
 # The game list's files: a set is a whole .zip, which the core opens itself.
-set(APP_EXTENSIONS zip)
+set(APP_EXTENSIONS zip 7z)
 set(APP_ARCHIVED "")
 # The systems: each one's key (its folder setting is <key>_folder), name, and the folder names it's
 # found by in the Games folder (its key and these, any case).

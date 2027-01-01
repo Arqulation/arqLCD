@@ -17,8 +17,9 @@ if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/arqulators/CMakeLists.txt)
 endif()
 add_subdirectory(arqulators)
 
-add_library(arq_lcd STATIC src/sm5xx/sm5xx.c src/handheld/handheld.c)
-target_include_directories(arq_lcd PUBLIC src)
+add_library(arq_lcd STATIC src/sm5xx/sm5xx.c src/handheld/handheld.c src/games/games.c src/games/set.c src/glass/glass.c)
+target_include_directories(arq_lcd PUBLIC src PRIVATE deps/nanosvg)
+target_link_libraries(arq_lcd PRIVATE arqulators-archive ZLIB::ZLIB m)
 
 # The libretro core, with Arqulators' libretro pieces (core options, files) and RetroArch's archive reading
 add_library(arq_lcd_libretro SHARED libretro/libretro.c)
@@ -36,6 +37,11 @@ if(ARQ_LCD_APP)
 		SOURCES libretro/libretro.c app/hooks.c INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/libretro
 		LIBS arq_lcd arqulators-libretro)
 endif()
+
+# Plays a game through the libretro core without a frontend: buttons by script, pictures, hashes, and states checked
+add_executable(lcdrun tests/lcdrun.c)
+target_include_directories(lcdrun PRIVATE arqulators/libretro)
+target_link_libraries(lcdrun dl)
 
 # The chips, buttons, sound and states; needs no game
 enable_testing()
