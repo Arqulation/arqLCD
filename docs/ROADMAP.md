@@ -20,8 +20,8 @@ Where the core stands, what comes next, and what was decided and why.
 Silent until asked, as the real ones: nsmw plays with sound when Right is pressed at its ready screen, and trshutvoy,
 tigarden and trspacadv once Mode has gone from the calculator to the game.
 
-Not there yet: the sampled sounds of ktmnt2, kst25 and ktopgun2 (their sound chip has no dump), naltair's dial.
-Titles in the app's list are on the branch app-titles, and need Arqulators' branch app-game-titles. The app runs games on AArch64 without a window; nobody has held it yet.
+Not there yet: the sampled sounds of ktmnt2, kst25 and ktopgun2 (their sound chip has no dump), naltair's dial. The app runs games on AArch64 without a window; nobody has held it yet. Its lists show
+the games' titles.
 
 ## What is in
 
