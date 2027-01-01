@@ -16,6 +16,9 @@ Where the core stands, what comes next, and what was decided and why.
 - 174 of the 175 sets start, draw and go on exactly the same after loading a state. elbaskb has no drawing, so it does not
   load. Twelve of them, on all five chips, were compared on x86-64, AArch64 and ARMv7: same pictures, same sound.
 
+Silent until asked, as the real ones: nsmw plays with sound when Right is pressed at its ready screen, and trshutvoy,
+tigarden and trspacadv once Mode has gone from the calculator to the game.
+
 Not there yet: the sampled sounds of ktmnt2, kst25 and ktopgun2 (their sound chip has no dump), naltair's dial, a
 background picture, the options for sound. The app has been built and never started.
 
