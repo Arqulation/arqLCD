@@ -2,9 +2,11 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-// lcdrun core.so set.zip [-n frames] [-p prefix] [-e every] [-s] [-o key=value] [-k frame:button[:frames]]...
+// lcdrun core.so set.zip [-n frames] [-p prefix] [-e every] [-s] [-a ahead] [-w] [-o key=value] [-k frame:button[:frames]]...
 // Plays a set through the libretro core. -p writes pictures (.ppm), one every -e frames and the last; -s goes back 20 frames by a state
-// once a second and checks the same comes again; -k presses a button (as libretro names it: a, b, up, start, l...).
+// once a second and checks the same comes again; -a shows each
+// picture that many frames early, as run-ahead does, and -w rewinds 30 frames one at a time every second: the line is the same with either
+// as without. -k presses a button (as libretro names it: a, b, up, start, l...).
 // Ends with a line: the set, how many pictures differed from the one before, how many segments moved, and hashes of it all.
 
 #include "libretro.h"
@@ -101,18 +103,22 @@ int main(int argc, char** argv) {
 	static const char* const names[] = { "b", "y", "select", "start", "up", "down", "left", "right", "a", "x", "l", "r", "l2", "r2", "l3", "r3" };
 	int frames = 600, every = 0;
 	const char* prefix = NULL;
-	bool states = false;
+	bool states = false, rewinds = false;
+	int ahead = 0;
 	if (argc < 3) {
 		return 2;
 	}
 	for (int i = 3; i < argc; i++) {
 		if (!strcmp(argv[i], "-s")) {
 			states = true;
+		} else if (!strcmp(argv[i], "-w")) {
+			rewinds = true;
 		} else if (i + 1 < argc && argv[i][0] == '-') {
 			const char* const v = argv[++i];
 			char name[16];
 			int from, length = 6;
 			switch (argv[i - 1][1]) {
+			case 'a': ahead = atoi(v); break;
 			case 'n': frames = atoi(v); break;
 			case 'e': every = atoi(v); break;
 			case 'p': prefix = v; break;
@@ -157,6 +163,8 @@ int main(int argc, char** argv) {
 	void* const again = malloc(stateSize);
 	bool (*const save)(void*, size_t) = CALL("retro_serialize", bool (*)(void*, size_t));
 	bool (*const load)(const void*, size_t) = CALL("retro_unserialize", bool (*)(const void*, size_t));
+	enum { BACK = 30 };
+	uint8_t* const past = malloc(stateSize * BACK);
 	uint64_t pictures = 14695981039346656037u, last = 0;
 	int changes = 0, bad = 0;
 	sound = pictures;
@@ -184,6 +192,23 @@ int main(int argc, char** argv) {
 			loud = loudBefore;
 			frame = here;
 		}
+		if (rewinds) {
+			save(past + (size_t) (frame % BACK) * stateSize, stateSize);
+			if (frame % 60 == 59) {
+				uint64_t const before = sound;
+				long const loudBefore = loud;
+				int const here = frame;
+				save(saved, stateSize);
+				for (frame = here; frame > here - BACK; frame--) {
+					bad += !load(past + (size_t) (frame % BACK) * stateSize, stateSize);
+					run();
+				}
+				bad += !load(saved, stateSize);
+				sound = before;
+				loud = loudBefore;
+				frame = here;
+			}
+		}
 		run();
 		uint64_t const now = hash(14695981039346656037u, picture, (size_t) width * height * 4);
 		changes += now != last;
@@ -192,11 +217,25 @@ int main(int argc, char** argv) {
 		if (prefix && ((every && frame % every == 0) || frame + 1 == frames)) {
 			write(prefix);
 		}
+		if (ahead) {
+			uint64_t const before = sound;
+			long const loudBefore = loud;
+			int const here = frame;
+			save(saved, stateSize);
+			for (frame++; frame <= here + ahead; frame++) {
+				run();
+			}
+			bad += !load(saved, stateSize);
+			sound = before;
+			loud = loudBefore;
+			frame = here;
+		}
 	}
 	const char* const slash = strrchr(argv[2], '/');
 	printf("%s %ux%u pictures %d sound %ld hash %016llx %016llx%s\n", slash ? slash + 1 : argv[2], width, height, changes, loud,
 		(unsigned long long) pictures, (unsigned long long) sound, !states ? "" : bad ? " STATES DIFFER" : " states good");
 	CALL("retro_unload_game", void (*)(void))();
+	free(past);
 	free(saved);
 	free(end);
 	free(again);

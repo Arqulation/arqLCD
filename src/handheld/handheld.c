@@ -9,11 +9,11 @@ enum {
 	GLASS_CLOCKS = 32,            // the glass is looked at four times in each common's turn
 	LOUDNESS = 12000,
 	REST_SHIFT = 10,
-	STATE_VERSION = 3,
+	STATE_VERSION = 4,
 };
 
 // States are saved as they stand, so their layout may not change unseen
-_Static_assert(sizeof(struct HandheldState) == 2260, "the state's size has changed: give it a new version");
+_Static_assert(sizeof(struct HandheldState) == 2264, "the state's size has changed: give it a new version");
 
 static void readButtons(struct Handheld* h) {
 	struct Sm5xx* const s = &h->now.chip;
@@ -85,6 +85,7 @@ void hhRunFrame(struct Handheld* h) {
 	}
 	h->sampleCount = clocks;
 	n->frame = (n->frame + 1) % 15;
+	n->radiation = (n->radiation + h->microsieverts) % (HH_TUBE * 16);
 }
 
 void hhPower(struct Handheld* h, const struct Wiring* wiring, const struct Sm5Roms* roms) {
@@ -123,6 +124,7 @@ bool hhLoadState(struct Handheld* h, const void* from, size_t size) {
 		return false;
 	}
 	n.frame %= 15;
+	n.radiation %= HH_TUBE * 16;
 	n.rest = n.rest < 0 ? 0 : n.rest > LOUDNESS << REST_SHIFT ? LOUDNESS << REST_SHIFT : n.rest;
 	for (unsigned i = 0; i < 2; i++) {
 		n.soft[i] = n.soft[i] < -LOUDNESS ? -LOUDNESS : n.soft[i] > LOUDNESS ? LOUDNESS : n.soft[i];

@@ -50,6 +50,7 @@ struct HandheldState {
 	int32_t rest;                 // the sound's resting level, times 1024
 	int32_t soft[2];              // the sound with its edges rounded once and twice
 	uint32_t frame;               // of the 15
+	uint32_t radiation;           // what the counter tube has met, HH_TUBE to a count, of the 16 it counts to
 };
 
 struct Handheld {
@@ -57,6 +58,7 @@ struct Handheld {
 	struct Sm5Roms roms;
 	struct Buttons buttons;
 	struct HandheldState now;
+	uint16_t microsieverts;       // the radiation around, in hundredths of a microsievert an hour
 	bool softly;                  // samples get the rounded sound (which goes on in the state either way)
 	int16_t samples[HH_FRAME_SAMPLES_MAX];
 	unsigned sampleCount;
@@ -70,6 +72,9 @@ void hhPower(struct Handheld* h, const struct Wiring* wiring, const struct Sm5Ro
 void hhRunFrame(struct Handheld* h);
 
 enum { HH_STATE_SIZE = sizeof(struct HandheldState) + 8 };
+// A dosimeter's count, which goes round after 15: its handheld shows a hundredth of a microsievert an hour for each step in 38 seconds
+enum { HH_TUBE = 2298 };
+static inline uint8_t hhDosimeter(const struct Handheld* h) { return (uint8_t) (h->now.radiation / HH_TUBE); }
 void hhSaveState(const struct Handheld* h, void* to);
 // False, with nothing changed, if it isn't a state of this handheld
 bool hhLoadState(struct Handheld* h, const void* from, size_t size);

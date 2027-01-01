@@ -56,6 +56,9 @@ static struct retro_core_option_v2_definition optionDefinitions[] = {
 	{ "arq_lcd_left_stick_dpad", "Left Stick as D-Pad", NULL,
 		"The left stick presses the D-pad too. Off: the game ignores the left stick.",
 		NULL, "input", { { "enabled", "On" }, { "disabled", "Off" }, { NULL, NULL } }, "enabled" },
+	{ "arq_lcd_dosimeter", "Radiation", NULL,
+		"What the handheld's dosimeter has around it to measure, in microsieverts an hour.",
+		NULL, "input_sensors", { { "0", "None" }, { "12", "0.12 (Natural)" }, { "30", "0.30" }, { "100", "1.00" }, { "500", "5.00" }, { NULL, NULL } }, "12" },
 	{ "arq_lcd_keep", "Keep Time and Scores", NULL,
 		"Carries on from where the game was last left, clock and high scores too, as with the battery left in. Off: each start is with a new battery.",
 		NULL, "media", { { "enabled", "On" }, { "disabled", "Off" }, { NULL, NULL } }, "enabled" },
@@ -68,6 +71,7 @@ static struct retro_core_option_v2_category categories[] = {
 	{ "video_lcd", "Video: LCD Effects", "How the LCD looks." },
 	{ "audio", "Audio", "The beeps." },
 	{ "input", "Input", "The buttons." },
+	{ "input_sensors", "Input: Sensors", "What a handheld measures." },
 	{ "media", "Media and Saves", "What is kept between runs." },
 	{ NULL, NULL, NULL },
 };
@@ -80,6 +84,8 @@ static void readOptions(void) {
 	optionsRefresh(environ_cb);
 	factorySwitch = optionIs(environ_cb, "arq_lcd_factory_switch", "enabled");
 	stickDpad = !optionIs(environ_cb, "arq_lcd_left_stick_dpad", "disabled");
+	const char* const reading = optionValue(environ_cb, "arq_lcd_dosimeter");
+	handheld.microsieverts = reading ? (uint16_t) atoi(reading) : 12;
 	handheld.softly = optionIs(environ_cb, "arq_lcd_audio_filter", "soft");
 	keep = !optionIs(environ_cb, "arq_lcd_keep", "disabled");
 	const char* const unlit = optionValue(environ_cb, "arq_lcd_unlit");
@@ -151,6 +157,15 @@ static void placeButtons(void) {
 	environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, d);
 }
 
+// The dosimeter's option is only there for a handheld with one
+static void showOptions(void) {
+	struct retro_core_option_display d = { "arq_lcd_dosimeter", false };
+	for (const struct GameButton* b = set.game->buttons; b->role; b++) {
+		d.visible |= b->role == HH_DIAL;
+	}
+	environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
+}
+
 static void readInput(void) {
 	unsigned held[PADS] = { 0 }, n = 0;
 	for (unsigned port = 0; port < PADS; port++) {
@@ -164,7 +179,9 @@ static void readInput(void) {
 		bool const pressed = b->role == HH_CHEAT ? factorySwitch
 			: (places[n] != NOWHERE && (held[b->player < PADS ? b->player : 0] >> places[n] & 1)) ||
 			(b->key && input_state_cb(0, RETRO_DEVICE_KEYBOARD, 0, (unsigned char) b->key));
-		if (pressed) {
+		if (b->role == HH_DIAL) {
+			handheld.buttons.rows[b->row] |= hhDosimeter(&handheld);
+		} else if (pressed) {
 			gamePress(b, &handheld.buttons);
 		}
 	}
@@ -320,6 +337,7 @@ bool retro_load_game(const struct retro_game_info* game) {
 	memset(kept, 0, sizeof(kept));
 	keptRead = false;
 	placeButtons();
+	showOptions();
 	loaded = true;
 	return true;
 }
