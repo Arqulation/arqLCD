@@ -17,7 +17,7 @@ if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/arqulators/CMakeLists.txt)
 endif()
 add_subdirectory(arqulators)
 
-add_library(arq_lcd STATIC src/sm5xx/sm5xx.c src/handheld/handheld.c src/games/games.c src/games/set.c src/glass/glass.c)
+add_library(arq_lcd STATIC src/sm5xx/sm5xx.c src/handheld/handheld.c src/games/games.c src/games/set.c src/glass/glass.c src/glass/png.c)
 target_include_directories(arq_lcd PUBLIC src PRIVATE deps/nanosvg)
 target_link_libraries(arq_lcd PRIVATE arqulators-archive ZLIB::ZLIB m)
 
@@ -46,6 +46,10 @@ target_link_libraries(lcdrun dl)
 # Runs sets with buttons pressed at random and says which segments have no shape, and what never happened
 add_executable(setcheck tests/setcheck.c)
 target_link_libraries(setcheck arq_lcd)
+
+# Reads pictures, whole and damaged
+add_executable(pngtest tests/pngtest.c)
+target_link_libraries(pngtest arq_lcd ZLIB::ZLIB)
 
 # The chips, buttons, sound and states; needs no game
 enable_testing()

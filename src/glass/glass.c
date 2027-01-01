@@ -37,6 +37,7 @@ struct Glass {
 	bool stale;
 	struct GlassLook look;
 	uint32_t* printed;                // what the glass holds back everywhere, lit or not
+	uint32_t* behind;                 // the player's own picture, or NULL
 	uint32_t* plate;
 	uint32_t* picture;
 };
@@ -223,6 +224,7 @@ void glassFree(struct Glass* g) {
 		free(g->runs);
 		free(g->ink);
 		free(g->printed);
+		free(g->behind);
 		free(g->plate);
 		free(g->picture);
 		free(g);
@@ -251,10 +253,34 @@ static inline uint32_t added(uint32_t light, uint32_t ink, uint32_t hold) {
 	return out;
 }
 
+// The mean of the dots that each one of the glass covers
+bool glassBackground(struct Glass* g, const uint32_t* dots, int width, int height) {
+	free(g->behind);
+	g->behind = dots ? malloc((size_t) g->width * (size_t) g->height * 4) : NULL;
+	for (int y = 0; g->behind && y < g->height; y++) {
+		int const top = (int) ((int64_t) y * height / g->height), low = (int) ((int64_t) (y + 1) * height / g->height);
+		for (int x = 0; x < g->width; x++) {
+			int const left = (int) ((int64_t) x * width / g->width), right = (int) ((int64_t) (x + 1) * width / g->width);
+			uint64_t red = 0, green = 0, blue = 0, n = 0;
+			for (int v = top; v < (low > top ? low : top + 1); v++) {
+				for (int u = left; u < (right > left ? right : left + 1); u++, n++) {
+					uint32_t const dot = dots[(size_t) v * (size_t) width + (size_t) u];
+					red += dot >> 16 & 255;
+					green += dot >> 8 & 255;
+					blue += dot & 255;
+				}
+			}
+			g->behind[(size_t) y * (size_t) g->width + (size_t) x] = (uint32_t) (red / n << 16 | green / n << 8 | blue / n);
+		}
+	}
+	return !dots || g->behind;
+}
+
 void glassLook(struct Glass* g, const struct GlassLook* look) {
 	g->look = *look;
 	for (size_t i = 0; i < (size_t) g->width * (size_t) g->height; i++) {
-		g->plate[i] = g->printed[i] & CASING ? look->casing : g->printed[i] & DARK ? look->darkPlate : through(look->plate, g->printed[i], look->lit);
+		g->plate[i] = g->printed[i] & CASING ? look->casing : g->printed[i] & DARK ? (g->behind ? g->behind[i] : look->darkPlate) :
+			through(g->behind ? g->behind[i] : look->plate, g->printed[i], look->lit);
 	}
 	g->stale = true;
 }

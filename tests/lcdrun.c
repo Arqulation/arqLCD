@@ -35,6 +35,7 @@ static void say(enum retro_log_level level, const char* format, ...) {
 static bool environment(unsigned command, void* data) {
 	switch (command) {
 	case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: return true;
+	case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY: *(const char**) data = "."; return true;
 	case RETRO_ENVIRONMENT_GET_LOG_INTERFACE: ((struct retro_log_callback*) data)->log = say; return true;
 	case RETRO_ENVIRONMENT_GET_VARIABLE: {
 		struct retro_variable* const v = data;

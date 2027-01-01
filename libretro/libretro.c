@@ -5,6 +5,7 @@
 #include "files.h"
 #include "games/games.h"
 #include "glass/glass.h"
+#include "glass/png.h"
 #include "options.h"
 #include "stickdpad.h"
 
@@ -40,6 +41,9 @@ static struct retro_core_option_v2_definition optionDefinitions[] = {
 	{ "arq_lcd_plate", "LCD Color", NULL,
 		"The color of the LCD behind the shapes.",
 		NULL, "video_lcd", { { "green", "Pale Green" }, { "silver", "Silver" }, { "warm", "Warm Gray" }, { "white", "White" }, { NULL, NULL } }, "green" },
+	{ "arq_lcd_background", "Background Picture", NULL,
+		"Shows a picture of your own behind the shapes: arq_lcd/NAME.png in the system folder, where NAME is the game file's. Applies on Restart.",
+		NULL, "video_lcd", { { "enabled", "On" }, { "disabled", "Off" }, { NULL, NULL } }, "enabled" },
 	{ "arq_lcd_unlit", "Unlit Shapes", NULL,
 		"How much the shapes that are off can be seen, as on a real LCD held at an angle.",
 		NULL, "video_lcd", { { "0", "Off" }, { "6", "Faint" }, { "13", "Clear" }, { "26", "Strong" }, { NULL, NULL } }, "6" },
@@ -264,6 +268,28 @@ static bool makeGlass(void) {
 	return glass != NULL;
 }
 
+// The player's own picture behind the shapes: the set's, or else its parent's
+static void findBackground(void) {
+	const char* const names[] = { set.game->set, set.game->parent };
+	for (unsigned i = 0; i < 2 && *names[i] && !optionIs(environ_cb, "arq_lcd_background", "disabled"); i++) {
+		char name[64];
+		snprintf(name, sizeof(name), "arq_lcd/%s.png", names[i]);
+		size_t size = 0;
+		uint8_t* const file = arqSystemFile(environ_cb, name, &size);
+		int w, h;
+		uint32_t* const dots = file ? pngRead(file, size, &w, &h) : NULL;
+		bool const shown = dots && glassBackground(glass, dots, w, h);
+		if (file && !shown && logger) {
+			logger(RETRO_LOG_WARN, "arqLCD: %s can't be read (an interlaced picture can't)\n", name);
+		}
+		free(dots);
+		free(file);
+		if (shown) {
+			return;
+		}
+	}
+}
+
 bool retro_load_game(const struct retro_game_info* game) {
 	enum retro_pixel_format format = RETRO_PIXEL_FORMAT_XRGB8888;
 	if (!game || !game->path || !environ_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format)) {
@@ -283,6 +309,7 @@ bool retro_load_game(const struct retro_game_info* game) {
 		arqLoadError(environ_cb, logger, "arqLCD", "its LCD drawing can't be read");
 		return false;
 	}
+	findBackground();
 	readOptions();
 	hhPower(&handheld, &set.game->wiring, &set.roms);
 	memset(kept, 0, sizeof(kept));

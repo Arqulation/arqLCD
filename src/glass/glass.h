@@ -27,6 +27,9 @@ struct Glass;
 // NULL without memory, or if a drawing can't be read
 struct Glass* glassNew(const struct GlassPlace* places, unsigned count, int width, int height);
 void glassFree(struct Glass* glass);
+// A picture to lie behind the shapes in place of the plate's colour, width * height XRGB, stretched over all of the glass; NULL for none.
+// False without memory. glassLook shows it.
+bool glassBackground(struct Glass* glass, const uint32_t* dots, int width, int height);
 void glassLook(struct Glass* glass, const struct GlassLook* look);
 // The picture, width * height XRGB, for how dark each segment is
 const uint32_t* glassDraw(struct Glass* glass, const uint16_t levels[HH_LEVELS]);

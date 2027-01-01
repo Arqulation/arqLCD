@@ -10,17 +10,18 @@ Where the core stands, what comes next, and what was decided and why.
 - **Games** (`src/games/`): the list, made by `tools/games.py` from MAME's hh_sm510.cpp; a set is loaded from its zip or
   7z, and what it lacks from its parent's beside it, by name or else by checksum.
 - **Glass** (`src/glass/`): draws the .svg at any size, two and three screens, dark shapes on light glass or (the tabletop
-  games) light shapes on dark.
+  games) light shapes on dark, over a background picture of the player's: `arq_lcd/NAME.png` in the system folder.
 - **Tests**: `sm5test` (small programs made there; also with the sanitizers), `lcdrun` (plays a set through the core and
-  checks its states), `setcheck` (presses a set's buttons at random and looks for segments without a shape).
+  checks its states), `setcheck` (presses a set's buttons at random and looks for segments without a shape), `pngtest`
+  (reads pictures, whole and damaged).
 - 174 of the 175 sets start, draw and go on exactly the same after loading a state. elbaskb has no drawing, so it does not
   load. Twelve of them, on all five chips, were compared on x86-64, AArch64 and ARMv7: same pictures, same sound.
 
 Silent until asked, as the real ones: nsmw plays with sound when Right is pressed at its ready screen, and trshutvoy,
 tigarden and trspacadv once Mode has gone from the calculator to the game.
 
-Not there yet: the sampled sounds of ktmnt2, kst25 and ktopgun2 (their sound chip has no dump), naltair's dial, a
-background picture, the options for sound. The app has been built and never started.
+Not there yet: the sampled sounds of ktmnt2, kst25 and ktopgun2 (their sound chip has no dump), naltair's dial, the
+options for sound, titles in the app's list. The app runs games on AArch64 without a window; nobody has held it yet.
 
 ## What is in
 
