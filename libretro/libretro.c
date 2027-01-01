@@ -319,7 +319,7 @@ void retro_set_controller_port_device(unsigned port, unsigned device) { (void) p
 void retro_get_system_info(struct retro_system_info* info) {
 	memset(info, 0, sizeof(*info));
 	info->library_name = "arqLCD";
-	info->library_version = "0.1";
+	info->library_version = "1.0";
 	info->valid_extensions = "zip|7z";
 	// (a set is known by its name, and all its files are needed)
 	info->need_fullpath = true;

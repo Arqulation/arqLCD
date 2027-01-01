@@ -1,0 +1,22 @@
+# arqLCD's releases, made by Arqulators' release workflow: started by hand, it builds every file for the version
+# app.cmake has, checks them and puts them in a draft release, which is then tried, given its notes and published.
+name: release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One at a time; one started later replaces one running.
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+jobs:
+  release:
+    uses: Arqulation/Arqulators/.github/workflows/release.yml@main
+    with:
+      cores: arq_lcd
+    secrets:
+      keystore: ${{ secrets.APK_KEYSTORE }}
