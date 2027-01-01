@@ -10,6 +10,8 @@ set(APP_JAVA_CLASS Arq_lcd)
 set(APP_VERSION 0.1)
 set(APP_BUILD_OPTION ARQ_LCD_APP)
 set(APP_BUILD_TARGET arq_lcd-app)
+# The licenses that go into the package with the app.
+set(APP_LICENSES LICENSE deps/nanosvg/LICENSE.txt)
 # For the desktop: what it is, and the files it opens.
 set(APP_COMMENT "Handheld LCD game emulator")
 set(APP_MIME application/zip)
