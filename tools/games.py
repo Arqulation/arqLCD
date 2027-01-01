@@ -22,7 +22,7 @@ NAMES = {
 }
 KEYS = {
     'ENTER': '\\r', 'BACKSPACE': '\\b', 'DEL': '\\b', 'SPACE': ' ', 'PLUS_PAD': '+', 'MINUS_PAD': '-', 'MINUS': '-', 'EQUALS': '=',
-    'ASTERISK': '*', 'SLASH_PAD': '/', 'SLASH': '/', 'STOP': '.', 'COMMA': ',', 'DEL_PAD': '.',
+    'ASTERISK': '*', 'SLASH_PAD': '/', 'SLASH': 'p', 'STOP': '.', 'COMMA': ',', 'DEL_PAD': '.',
 }
 
 

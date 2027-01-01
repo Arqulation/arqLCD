@@ -175,6 +175,21 @@ static void showOptions(void) {
 	environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
 }
 
+// A key of the keyboard, or the same one of its number pad (where most keyboards have their only * and +)
+static bool keyHeld(unsigned key) {
+	static const struct { uint8_t key; uint16_t pad; } also[] = {
+		{ '*', RETROK_KP_MULTIPLY }, { '/', RETROK_KP_DIVIDE }, { '+', RETROK_KP_PLUS }, { '-', RETROK_KP_MINUS }, { '.', RETROK_KP_PERIOD }, { '\r', RETROK_KP_ENTER },
+	};
+	bool held = key && input_state_cb(0, RETRO_DEVICE_KEYBOARD, 0, key);
+	if (key >= '0' && key <= '9') {
+		held |= input_state_cb(0, RETRO_DEVICE_KEYBOARD, 0, RETROK_KP0 + key - '0') != 0;
+	}
+	for (unsigned i = 0; i < sizeof(also) / sizeof(also[0]); i++) {
+		held |= key == also[i].key && input_state_cb(0, RETRO_DEVICE_KEYBOARD, 0, also[i].pad);
+	}
+	return held;
+}
+
 static void readInput(void) {
 	unsigned held[PADS] = { 0 }, n = 0;
 	for (unsigned port = 0; port < PADS; port++) {
@@ -187,7 +202,7 @@ static void readInput(void) {
 	for (const struct GameButton* b = set.game->buttons; b->role && n < MAX_BUTTONS; b++, n++) {
 		bool const pressed = b->role == HH_CHEAT ? factorySwitch
 			: (places[n] != NOWHERE && (held[b->player < PADS ? b->player : 0] >> places[n] & 1)) ||
-			(b->key && input_state_cb(0, RETRO_DEVICE_KEYBOARD, 0, (unsigned char) b->key));
+			keyHeld((unsigned char) b->key);
 		if (b->role == HH_DIAL) {
 			handheld.buttons.rows[b->row] |= hhDosimeter(&handheld);
 		} else if (pressed) {

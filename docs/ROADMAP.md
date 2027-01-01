@@ -28,6 +28,16 @@ adds up its steps for 38 seconds and shows each as 0.01 microsievert an hour. Th
 The three R-Zone sets play too. That console's buttons reach the chip one at a time through a shift register, and its lamp is
 the chip's to switch; its picture is red on black, or dark on light as on the later SuperScreen, by an option.
 
+Speed, on a Snapdragon 8 Gen 2 handheld: the chip and the handheld take about 0.01 ms of a frame's 16.7, as the real chip does
+8,000 to 16,000 instructions a second, so a plain interpreter stays and a block interpreter or recompiler would gain nothing.
+Drawing redoes only the rows a changed segment is in, with loops that compile to SIMD: 0.02 to 0.12 ms a frame at 720
+lines, 2 ms at worst (`speed`). Frames that run-ahead hides are not drawn.
+
+Size, screen layout and background change while a game runs. Kept time and scores stay as they were while Keep is off.
+
+Calculator games have more keys than a pad: in six sets some digits or signs have no place, and need a keyboard (its number
+pad too; P is %).
+
 Not there yet: the sampled sounds of three sets (their sound chip has no dump), and the release files, which wait for Arqulators' shared release workflow. The app runs games on AArch64 without a window; nobody
 has held it yet, nor the Android one, which builds (Arqulators' app brings its touch controls). Its lists show the games' titles.
 
