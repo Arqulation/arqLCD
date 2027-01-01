@@ -1,3 +1,4 @@
+// Changed for arqLCD, from MAME 0.289's copy: where it is says "arqLCD".
 /*
  * Copyright (c) 2013-14 Mikko Mononen memon@inside.org
  *
