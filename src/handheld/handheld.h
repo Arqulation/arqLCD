@@ -54,6 +54,7 @@ struct HandheldState {
 	uint16_t level[HH_LEVELS];    // how dark each segment is: group * 64 + pin * 4 + common, as drawings name them
 	int32_t rest;                 // the sound's resting level, times 1024
 	int32_t soft[2];              // the sound with its edges rounded once and twice
+	int32_t buzzer[2][2];         // what the buzzer's two resonances hold, times 256
 	uint32_t frame;               // of the 15
 	uint32_t radiation;           // what the counter tube has met, HH_TUBE to a count, of the 16 it counts to
 	uint16_t shifter;             // the R-Zone's buttons on their way to K1
@@ -62,13 +63,15 @@ struct HandheldState {
 	uint32_t typed;               // the key held on the pad that stands for a number pad (the front's, here so that states have it)
 };
 
+enum HandheldVoice { HH_VOICE_PIN, HH_VOICE_SOFT, HH_VOICE_BUZZER };      // as the chip's pin gives it, rounded, or through a small piezo buzzer
+
 struct Handheld {
 	struct Wiring wiring;
 	struct Sm5Roms roms;
 	struct Buttons buttons;
 	struct HandheldState now;
 	uint16_t microsieverts;       // the radiation around, in hundredths of a microsievert an hour
-	bool softly;                  // samples get the rounded sound (which goes on in the state either way)
+	enum HandheldVoice voice;     // which sound the samples get (all three go on in the state either way)
 	int16_t samples[HH_FRAME_SAMPLES_MAX];
 	unsigned sampleCount;
 };

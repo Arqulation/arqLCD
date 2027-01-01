@@ -55,8 +55,8 @@ static struct retro_core_option_v2_definition optionDefinitions[] = {
 		"How dark the shapes that are on are.",
 		NULL, "video_lcd", { { "170", "Light" }, { "205", "Medium" }, { "230", "Dark" }, { "255", "Black" }, { NULL, NULL } }, "230" },
 	{ "arq_lcd_audio_filter", "Audio Filter", NULL,
-		"Soft rounds the beeps, which are harsh on speakers larger than the handheld's own. Off is the sound as the chip makes it.",
-		NULL, "audio", { { "off", "Off" }, { "soft", "Soft" }, { NULL, NULL } }, "off" },
+		"Handheld Speaker sounds thin and bright, like a small piezo buzzer, which has little below 2 kHz; it is typical of them, not measured on one of these handhelds. Soft rounds the beeps, which are harsh on large speakers. Off is the sound as the chip makes it.",
+		NULL, "audio", { { "off", "Off" }, { "soft", "Soft" }, { "speaker", "Handheld Speaker" }, { NULL, NULL } }, "off" },
 	{ "arq_lcd_left_stick_dpad", "Left Stick as D-Pad", NULL,
 		"The left stick presses the D-pad too. Off: the game ignores the left stick.",
 		NULL, "input", { { "enabled", "On" }, { "disabled", "Off" }, { NULL, NULL } }, "enabled" },
@@ -90,7 +90,8 @@ static void readOptions(void) {
 	stickDpad = !optionIs(environ_cb, "arq_lcd_left_stick_dpad", "disabled");
 	const char* const reading = optionValue(environ_cb, "arq_lcd_dosimeter");
 	handheld.microsieverts = reading ? (uint16_t) atoi(reading) : 12;
-	handheld.softly = optionIs(environ_cb, "arq_lcd_audio_filter", "soft");
+	handheld.voice = optionIs(environ_cb, "arq_lcd_audio_filter", "soft") ? HH_VOICE_SOFT :
+		optionIs(environ_cb, "arq_lcd_audio_filter", "speaker") ? HH_VOICE_BUZZER : HH_VOICE_PIN;
 	keep = !optionIs(environ_cb, "arq_lcd_keep", "disabled");
 	const char* const unlit = optionValue(environ_cb, "arq_lcd_unlit");
 	const char* const lit = optionValue(environ_cb, "arq_lcd_lit");

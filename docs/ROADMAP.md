@@ -33,6 +33,10 @@ Speed, on a Snapdragon 8 Gen 2 handheld: the chip and the handheld take about 0.
 Drawing redoes only the rows a changed segment is in, with loops that compile to SIMD: 0.02 to 0.12 ms a frame at 720
 lines, 2 ms at worst (`speed`). Frames that run-ahead hides are not drawn.
 
+Sound: Sharp's 1990 data book (page 155) has the SM510 drive a piezo buzzer through a resistor or two transistors, with no filter; the
+buzzer itself is one. Handheld Speaker is two resonances at 4700 Hz after the one measurement found, of another small device's
+piezo (loudest at 5 kHz, strong from 3 to 6, 20 dB down below 2). A recording of one of these handhelds would settle it.
+
 Size, screen layout and background change while a game runs. Kept time and scores stay as they were while Keep is off.
 
 Calculator games have more keys than a pad, so the five with ten digits have a number pad on it: hold a direction of the right

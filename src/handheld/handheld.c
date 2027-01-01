@@ -9,11 +9,12 @@ enum {
 	GLASS_CLOCKS = 32,            // the glass is looked at four times in each common's turn
 	LOUDNESS = 12000,
 	REST_SHIFT = 10,
-	STATE_VERSION = 6,
+	STATE_VERSION = 7,
+	BUZZER_GAIN = 2,         // so that the usual 4096 Hz beep is about as loud as without
 };
 
 // States are saved as they stand, so their layout may not change unseen
-_Static_assert(sizeof(struct HandheldState) == 2276, "the state's size has changed: give it a new version");
+_Static_assert(sizeof(struct HandheldState) == 2292, "the state's size has changed: give it a new version");
 
 static void readButtons(struct Handheld* h) {
 	struct Sm5xx* const s = &h->now.chip;
@@ -79,6 +80,21 @@ static int32_t piezo(const struct Handheld* h) {
 	return (r & 1) * LOUDNESS;
 }
 
+// A small piezo buzzer: two resonances at 4700 Hz (Q 1.5), after a measurement of one that was loudest at 5 kHz, strong from 3 to 6 kHz
+// and 20 dB down at 2 kHz. None of these handhelds' own has been measured
+static int32_t buzzer(int32_t hold[2][2], int32_t sound) {
+	enum { B = 13580, A1 = -64488, A2 = 38377 };      // times 65536
+	int64_t x = (int64_t) sound * 256;
+	for (unsigned i = 0; i < 2; i++) {
+		int64_t const y = ((x * B) >> 16) + hold[i][0];
+		hold[i][0] = (int32_t) (hold[i][1] - ((y * A1) >> 16));
+		hold[i][1] = (int32_t) (-((x * B) >> 16) - ((y * A2) >> 16));
+		x = y;
+	}
+	int64_t const loud = x * BUZZER_GAIN / 256;
+	return loud > 32767 ? 32767 : loud < -32767 ? -32767 : (int32_t) loud;
+}
+
 void hhRunFrame(struct Handheld* h) {
 	struct HandheldState* const n = &h->now;
 	bool const console = hhIsRzone(&h->wiring);
@@ -99,7 +115,8 @@ void hhRunFrame(struct Handheld* h) {
 		// (two of these, each halving what is above about 3600 Hz: the tones pass and their overtones don't)
 		n->soft[0] += (sound - n->soft[0]) / 2;
 		n->soft[1] += (n->soft[0] - n->soft[1]) / 2;
-		h->samples[i] = (int16_t) (h->softly ? n->soft[1] : sound);
+		int32_t const buzz = buzzer(n->buzzer, sound);
+		h->samples[i] = (int16_t) (h->voice == HH_VOICE_BUZZER ? buzz : h->voice == HH_VOICE_SOFT ? n->soft[1] : sound);
 		if (n->chip.divider % GLASS_CLOCKS == 0) {
 			glass(h);
 		}
@@ -151,6 +168,9 @@ bool hhLoadState(struct Handheld* h, const void* from, size_t size) {
 	n.rest = n.rest < 0 ? 0 : n.rest > LOUDNESS << REST_SHIFT ? LOUDNESS << REST_SHIFT : n.rest;
 	for (unsigned i = 0; i < 2; i++) {
 		n.soft[i] = n.soft[i] < -LOUDNESS ? -LOUDNESS : n.soft[i] > LOUDNESS ? LOUDNESS : n.soft[i];
+		for (unsigned j = 0; j < 2; j++) {      // (sounds don't reach a third of this)
+			n.buzzer[i][j] = n.buzzer[i][j] < -(1 << 25) ? -(1 << 25) : n.buzzer[i][j] > 1 << 25 ? 1 << 25 : n.buzzer[i][j];
+		}
 	}
 	h->now = n;
 	return true;
