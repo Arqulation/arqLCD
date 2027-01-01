@@ -48,6 +48,7 @@ struct HandheldState {
 	struct Sm5xx chip;
 	uint16_t level[HH_LEVELS];    // how dark each segment is: group * 64 + pin * 4 + common, as drawings name them
 	int32_t rest;                 // the sound's resting level, times 1024
+	int32_t soft[2];              // the sound with its edges rounded once and twice
 	uint32_t frame;               // of the 15
 };
 
@@ -56,6 +57,7 @@ struct Handheld {
 	struct Sm5Roms roms;
 	struct Buttons buttons;
 	struct HandheldState now;
+	bool softly;                  // samples get the rounded sound (which goes on in the state either way)
 	int16_t samples[HH_FRAME_SAMPLES_MAX];
 	unsigned sampleCount;
 };

@@ -50,6 +50,9 @@ static struct retro_core_option_v2_definition optionDefinitions[] = {
 	{ "arq_lcd_lit", "Darkness", NULL,
 		"How dark the shapes that are on are.",
 		NULL, "video_lcd", { { "170", "Light" }, { "205", "Medium" }, { "230", "Dark" }, { "255", "Black" }, { NULL, NULL } }, "230" },
+	{ "arq_lcd_audio_filter", "Audio Filter", NULL,
+		"Soft rounds the beeps, which are harsh on speakers larger than the handheld's own. Off is the sound as the chip makes it.",
+		NULL, "audio", { { "off", "Off" }, { "soft", "Soft" }, { NULL, NULL } }, "off" },
 	{ "arq_lcd_left_stick_dpad", "Left Stick as D-Pad", NULL,
 		"The left stick presses the D-pad too. Off: the game ignores the left stick.",
 		NULL, "input", { { "enabled", "On" }, { "disabled", "Off" }, { NULL, NULL } }, "enabled" },
@@ -63,6 +66,7 @@ static struct retro_core_option_v2_category categories[] = {
 	{ "system", "System", "The handheld." },
 	{ "video", "Video", "The picture's size and layout." },
 	{ "video_lcd", "Video: LCD Effects", "How the LCD looks." },
+	{ "audio", "Audio", "The beeps." },
 	{ "input", "Input", "The buttons." },
 	{ "media", "Media and Saves", "What is kept between runs." },
 	{ NULL, NULL, NULL },
@@ -76,6 +80,7 @@ static void readOptions(void) {
 	optionsRefresh(environ_cb);
 	factorySwitch = optionIs(environ_cb, "arq_lcd_factory_switch", "enabled");
 	stickDpad = !optionIs(environ_cb, "arq_lcd_left_stick_dpad", "disabled");
+	handheld.softly = optionIs(environ_cb, "arq_lcd_audio_filter", "soft");
 	keep = !optionIs(environ_cb, "arq_lcd_keep", "disabled");
 	const char* const unlit = optionValue(environ_cb, "arq_lcd_unlit");
 	const char* const lit = optionValue(environ_cb, "arq_lcd_lit");
@@ -310,8 +315,8 @@ bool retro_load_game(const struct retro_game_info* game) {
 		return false;
 	}
 	findBackground();
-	readOptions();
 	hhPower(&handheld, &set.game->wiring, &set.roms);
+	readOptions();
 	memset(kept, 0, sizeof(kept));
 	keptRead = false;
 	placeButtons();
@@ -334,6 +339,7 @@ void retro_unload_game(void) {
 void retro_reset(void) {
 	keptRead = true;
 	hhPower(&handheld, &set.game->wiring, &set.roms);
+	readOptions();
 }
 
 size_t retro_serialize_size(void) { return loaded ? HH_STATE_SIZE : 0; }

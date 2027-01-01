@@ -9,11 +9,11 @@ enum {
 	GLASS_CLOCKS = 32,            // the glass is looked at four times in each common's turn
 	LOUDNESS = 12000,
 	REST_SHIFT = 10,
-	STATE_VERSION = 2,
+	STATE_VERSION = 3,
 };
 
 // States are saved as they stand, so their layout may not change unseen
-_Static_assert(sizeof(struct HandheldState) == 2252, "the state's size has changed: give it a new version");
+_Static_assert(sizeof(struct HandheldState) == 2260, "the state's size has changed: give it a new version");
 
 static void readButtons(struct Handheld* h) {
 	struct Sm5xx* const s = &h->now.chip;
@@ -74,7 +74,11 @@ void hhRunFrame(struct Handheld* h) {
 		sm5Clock(&n->chip, &h->roms);
 		int32_t const pin = piezo(h);
 		n->rest += pin - (n->rest >> REST_SHIFT);
-		h->samples[i] = (int16_t) (pin - (n->rest >> REST_SHIFT));
+		int32_t const sound = pin - (n->rest >> REST_SHIFT);
+		// (two of these, each halving what is above about 3600 Hz: the tones pass and their overtones don't)
+		n->soft[0] += (sound - n->soft[0]) / 2;
+		n->soft[1] += (n->soft[0] - n->soft[1]) / 2;
+		h->samples[i] = (int16_t) (h->softly ? n->soft[1] : sound);
 		if (n->chip.divider % GLASS_CLOCKS == 0) {
 			glass(h);
 		}
@@ -120,6 +124,9 @@ bool hhLoadState(struct Handheld* h, const void* from, size_t size) {
 	}
 	n.frame %= 15;
 	n.rest = n.rest < 0 ? 0 : n.rest > LOUDNESS << REST_SHIFT ? LOUDNESS << REST_SHIFT : n.rest;
+	for (unsigned i = 0; i < 2; i++) {
+		n.soft[i] = n.soft[i] < -LOUDNESS ? -LOUDNESS : n.soft[i] > LOUDNESS ? LOUDNESS : n.soft[i];
+	}
 	h->now = n;
 	return true;
 }
