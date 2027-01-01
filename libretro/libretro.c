@@ -123,14 +123,18 @@ static void placeButtons(void) {
 	}
 	// The keys of those with a keyboard, on what is left of the pad as far as it goes
 	static const uint8_t spare[] = { PAD(A), PAD(B), PAD(X), PAD(Y), PAD(START), PAD(SELECT), PAD(L), PAD(R), PAD(UP), PAD(DOWN), PAD(LEFT), PAD(RIGHT), PAD(L2), PAD(R2), PAD(L3) };
-	count = 0;
-	for (const struct GameButton* b = set.game->buttons; b->role && count < MAX_BUTTONS; b++, count++) {
-		for (unsigned i = 0; b->role == HH_KEY && i < sizeof(spare); i++) {
-			if (!(taken[0] >> spare[i] & 1)) {
-				places[count] = spare[i];
-				taken[0] |= 1u << spare[i];
-				d[n++] = (struct retro_input_descriptor) { 0, RETRO_DEVICE_JOYPAD, 0, spare[i], b->name };
-				break;
+	// (those that do something by name, such as Mode, before the digits)
+	for (unsigned digits = 0; digits < 2; digits++) {
+		count = 0;
+		for (const struct GameButton* b = set.game->buttons; b->role && count < MAX_BUTTONS; b++, count++) {
+			bool const word = (b->name[0] | 32) >= 'a' && (b->name[0] | 32) <= 'z' && b->name[1];
+			for (unsigned i = 0; b->role == HH_KEY && word != digits && i < sizeof(spare); i++) {
+				if (!(taken[0] >> spare[i] & 1)) {
+					places[count] = spare[i];
+					taken[0] |= 1u << spare[i];
+					d[n++] = (struct retro_input_descriptor) { 0, RETRO_DEVICE_JOYPAD, 0, spare[i], b->name };
+					break;
+				}
 			}
 		}
 	}

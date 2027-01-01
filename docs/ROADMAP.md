@@ -4,11 +4,20 @@ Where the core stands, what comes next, and what was decided and why.
 
 ## Where it stands (2027-01-01)
 
-- **Chips** (`src/sm5xx/`): the SM5A and SM510, with the divider, sleep, LCD pins and R pins.
+- **Chips** (`src/sm5xx/`): the SM5A, SM510, SM511, SM512 and SM530, which are all that the 175 sets use, with the
+  melody of the last three.
 - **Handheld** (`src/handheld/`): button rows, piezo, the glass darkening and clearing, save states.
-- **Tests** (`tests/sm5test.c`): small programs made there; they pass on x86-64, AArch64 and ARMv7, and under the
-  sanitizers with damaged states. No game has been run yet.
-- The libretro core and the app build, but no set loads: the list of games and the drawings are missing.
+- **Games** (`src/games/`): the list, made by `tools/games.py` from MAME's hh_sm510.cpp; a set is loaded from its zip or
+  7z, and what it lacks from its parent's beside it, by name or else by checksum.
+- **Glass** (`src/glass/`): draws the .svg at any size, two and three screens, dark shapes on light glass or (the tabletop
+  games) light shapes on dark.
+- **Tests**: `sm5test` (small programs made there; also with the sanitizers), `lcdrun` (plays a set through the core and
+  checks its states), `setcheck` (presses a set's buttons at random and looks for segments without a shape).
+- 174 of the 175 sets start, draw and go on exactly the same after loading a state. elbaskb has no drawing, so it does not
+  load. Twelve of them, on all five chips, were compared on x86-64, AArch64 and ARMv7: same pictures, same sound.
+
+Not there yet: the sampled sounds of ktmnt2, kst25 and ktopgun2 (their sound chip has no dump), naltair's dial, a
+background picture, the options for sound. The app has been built and never started.
 
 ## What is in
 
@@ -26,7 +35,7 @@ loader looks there too.
 ## Milestones
 
 1. SM5A and SM510, the drawing of an .svg at any size, buttons and sound. First games play.
-2. SM500, SM511, SM512, SM530 and SM590, melodies, two and three screens. All 175 start, each drawing is complete and its
+2. SM511, SM512 and SM530, melodies, two and three screens. All 175 start, each drawing is complete and its
    buttons are named.
 3. Options, the app, touch on Android, titles in the list.
 4. States, run-ahead, rewind, repeatable runs. Time and high scores kept between runs: the chip's whole state as the
@@ -37,13 +46,25 @@ loader looks there too.
 ## Decisions
 
 - One clock, the 32768 Hz crystal. 60 pictures a second exactly: 15 of them take 8192 clocks. One sound sample a clock.
-- Each segment has a darkness that follows its pin at 1024 steps a second, 1/32 of the way each: about 30 ms. It is in the
-  state. The speed is a guess, to be compared with real glass.
+- The glass is looked at every 32 clocks, and only the common whose turn it is, as it is scanned. Each segment has a
+  darkness that follows, in about 30 ms, and that is in the state. The speed is a guess, to be compared with real glass.
 - The chip knows nothing of the handheld; a handheld's wiring is a small table entry.
-- Sharp's data books have not been read yet. What the instructions do was learned from MAME's source, not copied.
+- Settled by the maintainer on 2027-01-01: NanoSVG reads the drawings; MAME's details of the 175 games are carried, and
+  credited; the pad's buttons lie as on the handheld, with Game A, Game B, Time and Alarm on L, R, Select and Start; dark
+  shapes on a pale plate with the others faint, each with an option, and a background picture of the player's own; screens
+  are arranged as on the handheld, with an option. As near to the hardware as it can be.
+- Of a keyboard's keys, those with a name (Mode, Alarm) get a place on the pad before the digits do.
 
-## To check against the data books
+## From Sharp's data books
 
-- The SM510's LCD timing, and whether W' shows on the glass while the SM5A shifts it.
-- Where the SM5A's and SM510's divider stands after a reset, and how long waking takes.
-- EXKSA and EXKFA on the SM500, which MAME leaves undone.
+The 1990 Microcomputers Data Book has the SM510, SM511/512, SM530 and SM500, the 1986 one the SM-5A (without its
+instructions). What the instructions do was learned from MAME's source, not copied, and agrees with the books where
+they speak.
+
+- The SM510, 511 and 512 scan four commons, H4 first, 128 clocks each. The SM5A and SM530 scan two, at 128 Hz.
+- About half a second from the reset's release to the first instruction.
+- The SM511 and SM512 begin on the slow clock, 4 crystal clocks a cycle. The SM530 has 3.
+- The melody's waveforms and note lengths; the SM530's notes are twice as long.
+
+Open: which edge sets the one-second flag; whether W' shows on the glass while the SM5A shifts it; the upper bits after
+ATPL; what the SM530's DS and BP do.
