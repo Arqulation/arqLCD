@@ -1140,7 +1140,7 @@ static void nsvg__rasterizeSortedEdges(NSVGrasterizer *r, float tx, float ty, fl
 //					NSVG__assert(z->valid);
 					nsvg__freeActive(r, z);
 				} else {
-					z->x += z->dx; // advance to position for current scanline
+					z->x = (int)((unsigned)z->x + (unsigned)z->dx); // (arqLCD: may wrap, far outside) advance to position for current scanline
 					step = &((*step)->next); // advance through list
 				}
 			}

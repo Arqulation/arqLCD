@@ -34,6 +34,9 @@ struct Glass {
 	uint8_t has[HH_LEVELS];
 	uint8_t lets[HH_LEVELS];          // the segment lets light through, and its ink is that light
 	uint8_t shown[HH_LEVELS];         // what each segment held back in the last picture
+	uint16_t top[HH_LEVELS], bottom[HH_LEVELS];      // the rows that each segment is in, to before bottom
+	uint32_t* rowRuns;                // where each row's runs begin, and after the last row, where they end
+	uint8_t* rowChanged;
 	bool stale, out;                  // (out: without its lamp)
 	struct GlassLook look;
 	uint32_t* printed;                // what the glass holds back everywhere, lit or not
@@ -170,6 +173,38 @@ static bool isDark(const NSVGimage* image) {
 	return light > 0;
 }
 
+// The runs by rows, those of a row in the order they came
+static bool sortRuns(struct Glass* g) {
+	size_t const rows = (size_t) g->height;
+	g->rowRuns = calloc(rows + 2, sizeof(*g->rowRuns));
+	g->rowChanged = calloc(rows, 1);
+	struct Run* const sorted = malloc((g->runCount + 1) * sizeof(*sorted));
+	if (!g->rowRuns || !g->rowChanged || !sorted) {
+		free(sorted);
+		return false;
+	}
+	for (size_t i = 0; i < g->runCount; i++) {
+		const struct Run* const r = &g->runs[i];
+		uint16_t const y = (uint16_t) (r->at / (uint32_t) g->width);
+		g->rowRuns[y + 2]++;
+		if (!g->bottom[r->segment] || y < g->top[r->segment]) {
+			g->top[r->segment] = y;
+		}
+		if (y >= g->bottom[r->segment]) {
+			g->bottom[r->segment] = (uint16_t) (y + 1);
+		}
+	}
+	for (size_t y = 0; y < rows; y++) {
+		g->rowRuns[y + 2] += g->rowRuns[y + 1];
+	}
+	for (size_t i = 0; i < g->runCount; i++) {
+		sorted[g->rowRuns[g->runs[i].at / (uint32_t) g->width + 1]++] = g->runs[i];
+	}
+	free(g->runs);
+	g->runs = sorted;
+	return true;
+}
+
 static bool addDrawing(struct Glass* g, NSVGrasterizer* raster, const struct GlassPlace* place) {
 	NSVGimage* const image = nsvgParse(place->drawing, "px", 72);
 	bool good = image && image->width > 0 && image->height > 0;
@@ -212,6 +247,7 @@ struct Glass* glassNew(const struct GlassPlace* places, unsigned count, int widt
 		good = p->drawing && p->x >= 0 && p->y >= 0 && p->width > 0 && p->height > 0 && p->x + p->width <= width && p->y + p->height <= height && addDrawing(g, raster, p);
 	}
 	nsvgDeleteRasterizer(raster);
+	good = good && sortRuns(g);
 	if (!good) {
 		glassFree(g);
 		return NULL;
@@ -223,6 +259,8 @@ void glassFree(struct Glass* g) {
 	if (g) {
 		free(g->runs);
 		free(g->ink);
+		free(g->rowRuns);
+		free(g->rowChanged);
 		free(g->printed);
 		free(g->behind);
 		free(g->plate);
@@ -243,14 +281,35 @@ static inline uint32_t through(uint32_t light, uint32_t ink, uint32_t hold) {
 	return out;
 }
 
-// And what a segment that lets hold of 255 of its light through adds
-static inline uint32_t added(uint32_t light, uint32_t ink, uint32_t lamp, uint32_t hold) {
-	uint32_t out = 0;
-	for (int i = 16; i >= 0; i -= 8) {
-		uint32_t const sum = (light >> i & 255) + ((ink >> i & 255) * (lamp >> i & 255) * hold + 32512) / 65025;
-		out |= (sum > 255 ? 255 : sum) << i;
+// The same for a row of dots, and what a segment that lets its light through adds to one. They go over bytes, in 16 bits and without
+// branches, which compilers turn into SIMD (NEON, SSE2); (x + 128 + (x + 128 >> 8)) >> 8 is x / 255 rounded, for every x up to 255 * 255
+static inline unsigned part(unsigned x) { return (uint16_t) (x + 128 + ((x + 128) >> 8)) >> 8; }
+
+// Four dots at a time, and then one: most runs are a few dots, for which a loop of any length takes longer to begin than to do
+#define HOLD_BACK(bytes) for (unsigned i = 0; i < (bytes); i++) { \
+		uint16_t const held = (uint16_t) part((uint16_t) (ink[i] * hold)); \
+		light[i] = (uint8_t) part((uint16_t) (light[i] * (uint16_t) (255 - held))); \
 	}
-	return out;
+static void holdBack(uint8_t* restrict light, const uint8_t* restrict ink, unsigned dots, uint16_t hold) {
+	for (; dots >= 4; dots -= 4, light += 16, ink += 16) {
+		HOLD_BACK(16)
+	}
+	for (; dots; dots--, light += 4, ink += 4) {
+		HOLD_BACK(4)
+	}
+}
+
+#define ADD(bytes) for (unsigned i = 0; i < (bytes); i++) { \
+		uint16_t const sum = (uint16_t) (light[i] + part((uint16_t) (ink[i] * hold[i]))); \
+		light[i] = (uint8_t) (sum > 255 ? 255 : sum); \
+	}
+static void add(uint8_t* restrict light, const uint8_t* restrict ink, unsigned dots, const uint8_t* restrict hold) {
+	for (; dots >= 4; dots -= 4, light += 16, ink += 16) {
+		ADD(16)
+	}
+	for (; dots; dots--, light += 4, ink += 4) {
+		ADD(4)
+	}
 }
 
 // The mean of the dots that each one of the glass covers
@@ -291,27 +350,47 @@ void glassLamp(struct Glass* g, bool lit) {
 }
 
 const uint32_t* glassDraw(struct Glass* g, const uint16_t levels[HH_LEVELS]) {
+	bool changed = false;
 	for (unsigned i = 0; i < HH_LEVELS; i++) {
 		// The eye sees little of a segment that is half turned: LCDs darken in an S, slow, fast, slow
 		uint32_t const x = levels[i] >> 4;      // of 4095
 		uint32_t const s = (uint32_t) ((uint64_t) x * x * (3 * 4095 - 2 * x) / (4095ull * 4095));
 		uint8_t const hold = (uint8_t) (g->look.unlit + (g->look.lit > g->look.unlit ? (uint32_t) (g->look.lit - g->look.unlit) * s / 4095 : 0));
-		g->stale |= g->has[i] && hold != g->shown[i];
+		if (g->has[i] && hold != g->shown[i]) {
+			changed = true;
+			for (int y = g->top[i]; y < g->bottom[i]; y++) {
+				g->rowChanged[y] = 1;
+			}
+		}
 		g->shown[i] = hold;
 	}
-	if (!g->stale) {
+	if (!g->stale && !changed) {
 		return g->picture;
 	}
-	g->stale = false;
-	memcpy(g->picture, g->plate, (size_t) g->width * (size_t) g->height * 4);
-	for (size_t i = 0; i < g->runCount; i++) {
-		const struct Run* const r = &g->runs[i];
-		bool const lets = g->lets[r->segment] && !g->look.turned;
-		uint32_t const hold = lets && g->out ? 0 : g->shown[r->segment];
-		for (unsigned n = 0; hold && n < r->count; n++) {
-			uint32_t* const dot = &g->picture[r->at + n];
-			*dot = lets ? added(*dot, g->ink[r->ink + n], g->look.lamp, hold) : through(*dot, g->ink[r->ink + n], hold);
+	// Only the rows that a changed segment is in, each from the plate up
+	for (int y = 0; y < g->height; y++) {
+		if (!g->stale && !g->rowChanged[y]) {
+			continue;
+		}
+		g->rowChanged[y] = 0;
+		size_t const row = (size_t) y * (size_t) g->width;
+		memcpy(g->picture + row, g->plate + row, (size_t) g->width * 4);
+		for (uint32_t i = g->rowRuns[y]; i < g->rowRuns[y + 1]; i++) {
+			const struct Run* const r = &g->runs[i];
+			uint8_t* const light = (uint8_t*) (g->picture + r->at);
+			const uint8_t* const ink = (const uint8_t*) (g->ink + r->ink);
+			unsigned const hold = g->shown[r->segment];
+			if (!g->lets[r->segment] || g->look.turned) {
+				holdBack(light, ink, r->count, (uint16_t) hold);
+			} else if (!g->out) {
+				uint32_t dots[4];
+				for (unsigned n = 0; n < 4; n++) {
+					dots[n] = part((g->look.lamp >> 16 & 255) * hold) << 16 | part((g->look.lamp >> 8 & 255) * hold) << 8 | part((g->look.lamp & 255) * hold);
+				}
+				add(light, ink, r->count, (const uint8_t*) dots);
+			}
 		}
 	}
+	g->stale = false;
 	return g->picture;
 }

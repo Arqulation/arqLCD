@@ -24,6 +24,7 @@ static struct Set set;
 static struct Glass* glass;
 static int width, height;
 static bool loaded;
+static char setPath[4096];
 
 // --- The options
 
@@ -33,10 +34,10 @@ static struct retro_core_option_v2_definition optionDefinitions[] = {
 		"On joins them: no misses, more points or the like, by the game.",
 		NULL, "system", { { "disabled", "Off" }, { "enabled", "On" }, { NULL, NULL } }, "disabled" },
 	{ "arq_lcd_resolution", "Resolution", NULL,
-		"The height of the picture in dots. The shapes are drawn sharp at any size. Applies on Restart.",
+		"The height of the picture in dots. The shapes are drawn sharp at any size.",
 		NULL, "video", { { "480", "480" }, { "720", "720" }, { "960", "960" }, { "1080", "1080" }, { "1440", "1440" }, { NULL, NULL } }, "720" },
 	{ "arq_lcd_screens", "Two Screens", NULL,
-		"How a handheld with two screens is shown. Applies on Restart.",
+		"How a handheld with two screens is shown.",
 		NULL, "video", { { "real", "As on the Handheld" }, { "over_under", "Over and Under" }, { "side_by_side", "Side by Side" }, { NULL, NULL } }, "real" },
 	{ "arq_lcd_rzone", "R-Zone Console", NULL,
 		"HeadGear, the one worn before the eye, lights its shapes red on black. SuperScreen shows them dark on a pale LCD, or on a background picture of your own.",
@@ -45,7 +46,7 @@ static struct retro_core_option_v2_definition optionDefinitions[] = {
 		"The color of the LCD behind the shapes.",
 		NULL, "video_lcd", { { "green", "Pale Green" }, { "silver", "Silver" }, { "warm", "Warm Gray" }, { "white", "White" }, { NULL, NULL } }, "green" },
 	{ "arq_lcd_background", "Background Picture", NULL,
-		"Shows a picture of your own behind the shapes: arq_lcd/NAME.png in the system folder, where NAME is the game file's. Applies on Restart.",
+		"Shows a picture of your own behind the shapes: arq_lcd/NAME.png in the system folder, where NAME is the game file's.",
 		NULL, "video_lcd", { { "enabled", "On" }, { "disabled", "Off" }, { NULL, NULL } }, "enabled" },
 	{ "arq_lcd_unlit", "Unlit Shapes", NULL,
 		"How much the shapes that are off can be seen, as on a real LCD held at an angle.",
@@ -63,7 +64,7 @@ static struct retro_core_option_v2_definition optionDefinitions[] = {
 		"What the handheld's dosimeter has around it to measure, in microsieverts an hour.",
 		NULL, "input_sensors", { { "0", "None" }, { "12", "0.12 (Natural)" }, { "30", "0.30" }, { "100", "1.00" }, { "500", "5.00" }, { NULL, NULL } }, "12" },
 	{ "arq_lcd_keep", "Keep Time and Scores", NULL,
-		"Carries on from where the game was last left, clock and high scores too, as with the battery left in. Off: each start is with a new battery.",
+		"Carries on from where the game was last left, clock and high scores too, as with the battery left in. Off: each start is with a new battery, and what was kept before stays for when this is on again. Restart takes the battery out and clears them.",
 		NULL, "media", { { "enabled", "On" }, { "disabled", "Off" }, { NULL, NULL } }, "enabled" },
 	{ NULL, NULL, NULL, NULL, NULL, NULL, { { NULL, NULL } }, NULL },
 };
@@ -251,27 +252,40 @@ void retro_get_system_av_info(struct retro_system_av_info* info) {
 
 unsigned retro_get_region(void) { return RETRO_REGION_NTSC; }
 
+static bool glassOptions(bool started);
+static void remakeGlass(void);
+
 void retro_run(void) {
 	input_poll_cb();
 	bool updated = false;
 	if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated) {
+		if (glassOptions(false)) {
+			remakeGlass();
+		}
 		readOptions();
 	}
 	takeKept();
 	readInput();
 	hhRunFrame(&handheld);
-	hhSaveState(&handheld, kept);
+	if (keep) {
+		hhSaveState(&handheld, kept);
+	}
+	// (run-ahead asks for frames that nobody sees or hears)
+	int wanted = 3;
+	wanted = environ_cb(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &wanted) ? wanted : 3;
 	int16_t stereo[HH_FRAME_SAMPLES_MAX * 2];
 	for (unsigned i = 0; i < handheld.sampleCount; i++) {
 		stereo[i * 2] = stereo[i * 2 + 1] = handheld.samples[i];
 	}
-	audio_batch_cb(stereo, handheld.sampleCount);
+	if (wanted & 2) {
+		audio_batch_cb(stereo, handheld.sampleCount);
+	}
 	glassLamp(glass, !hhIsRzone(&set.game->wiring) || hhLamp(&handheld));
-	video_cb(glassDraw(glass, handheld.now.level), (unsigned) width, (unsigned) height, (size_t) width * 4);
+	video_cb(wanted & 1 ? glassDraw(glass, handheld.now.level) : NULL, (unsigned) width, (unsigned) height, (size_t) width * 4);
 }
 
 // Where the screens go in a picture as high as the option says, or as wide as 16:9 of that when they are wider
-static bool makeGlass(void) {
+static struct Glass* makeGlass(char* const drawings[HH_SCREENS], int* fullWidth, int* fullHeight) {
 	const struct Game* const g = set.game;
 	const char* const wanted = optionValue(environ_cb, "arq_lcd_resolution");
 	int const room = wanted && atoi(wanted) >= 240 && atoi(wanted) <= 2160 ? atoi(wanted) : 720;
@@ -287,16 +301,16 @@ static bool makeGlass(void) {
 	double const byHeight = (room - (beside ? 0 : gaps)) / high, byWidth = (room * 16 / 9 - (beside ? gaps : 0)) / wide;
 	double const scale = byHeight < byWidth ? byHeight : byWidth;
 	struct GlassPlace p[HH_SCREENS];
-	width = (int) (wide * scale) + (beside ? gaps : 0);
-	height = (int) (high * scale) + (beside ? 0 : gaps);
+	int const width = (int) (wide * scale) + (beside ? gaps : 0), height = (int) (high * scale) + (beside ? 0 : gaps);
+	*fullWidth = width;
+	*fullHeight = height;
 	int at = 0;
 	for (unsigned i = 0; i < g->screens; i++) {
 		int const w = (int) (g->sizes[i].width * scale), h = (int) (g->sizes[i].height * scale);
-		p[i] = (struct GlassPlace) { set.drawings[i], beside ? at : (width - w) / 2, beside ? (height - h) / 2 : at, w, h };
+		p[i] = (struct GlassPlace) { drawings[i], beside ? at : (width - w) / 2, beside ? (height - h) / 2 : at, w, h };
 		at += (beside ? w : h) + gap;
 	}
-	glass = glassNew(p, g->screens, width, height);
-	return glass != NULL;
+	return glassNew(p, g->screens, width, height);
 }
 
 // The player's own picture behind the shapes: the set's, or else its parent's
@@ -321,6 +335,45 @@ static void findBackground(void) {
 	}
 }
 
+// Whether an option that the glass is made by has changed since this was last asked
+static bool glassOptions(bool started) {
+	static char before[3][16];
+	static const char* const keys[3] = { "arq_lcd_resolution", "arq_lcd_screens", "arq_lcd_background" };
+	bool changed = false;
+	for (unsigned i = 0; i < 3; i++) {
+		const char* const now = optionValue(environ_cb, keys[i]);
+		changed |= strncmp(before[i], now ? now : "", sizeof(before[i]) - 1) != 0;
+		snprintf(before[i], sizeof(before[i]), "%s", now ? now : "");
+	}
+	return changed && !started;
+}
+
+// The glass again at another size or layout, while the game goes on. Without its drawings, as when the card is out, it stays as it is
+static void remakeGlass(void) {
+	static struct Set again;
+	char text[512];
+	if (!setLoad(&again, setPath, text, sizeof(text))) {
+		return;
+	}
+	int w, h;
+	struct Glass* const other = makeGlass(again.drawings, &w, &h);
+	setFree(&again);
+	if (!other) {
+		return;
+	}
+	glassFree(glass);
+	glass = other;
+	findBackground();
+	bool const resized = w != width || h != height;
+	width = w;
+	height = h;
+	if (resized) {
+		struct retro_system_av_info info;
+		retro_get_system_av_info(&info);
+		environ_cb(RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO, &info);
+	}
+}
+
 bool retro_load_game(const struct retro_game_info* game) {
 	enum retro_pixel_format format = RETRO_PIXEL_FORMAT_XRGB8888;
 	if (!game || !game->path || !environ_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format)) {
@@ -334,13 +387,15 @@ bool retro_load_game(const struct retro_game_info* game) {
 	if (*text && logger) {
 		logger(RETRO_LOG_WARN, "arqLCD: %s\n", text);
 	}
-	bool const good = makeGlass();
+	snprintf(setPath, sizeof(setPath), "%s", game->path);
+	glass = makeGlass(set.drawings, &width, &height);
 	setFree(&set);
-	if (!good) {
+	if (!glass) {
 		arqLoadError(environ_cb, logger, "arqLCD", "its LCD drawing can't be read");
 		return false;
 	}
 	findBackground();
+	glassOptions(true);
 	hhPower(&handheld, &set.game->wiring, &set.roms);
 	loaded = true;
 	readOptions();

@@ -2857,7 +2857,7 @@ static void nsvg__content(void* ud, const char* s)
 			len = lim-1;
 		if (p->shapeFlag) {
 			NSVGshape *shape = p->image->shapes;
-			while (shape->next)
+			while (shape && shape->next) // arqLCD: a title can come before any shape
 				shape = shape->next;
 			if (shape) {
 				memcpy(shape->title, s, len);

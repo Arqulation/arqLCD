@@ -19,6 +19,10 @@ add_subdirectory(arqulators)
 
 add_library(arq_lcd STATIC src/sm5xx/sm5xx.c src/handheld/handheld.c src/games/games.c src/games/set.c src/glass/glass.c src/glass/png.c)
 target_include_directories(arq_lcd PUBLIC src PRIVATE deps/nanosvg)
+# (64-bit ARM and x86-64 always have SIMD; 32-bit ARM's has to be asked for)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+	set_source_files_properties(src/glass/glass.c PROPERTIES COMPILE_OPTIONS -mfpu=neon)
+endif()
 target_link_libraries(arq_lcd PRIVATE arqulators-archive ZLIB::ZLIB m)
 
 # The libretro core, with Arqulators' libretro pieces (core options, files) and RetroArch's archive reading
@@ -50,6 +54,10 @@ target_link_libraries(setcheck arq_lcd)
 # Reads pictures, whole and damaged
 add_executable(pngtest tests/pngtest.c)
 target_link_libraries(pngtest arq_lcd ZLIB::ZLIB)
+
+# How long a frame takes
+add_executable(speed tests/speed.c)
+target_link_libraries(speed arq_lcd)
 
 # Reads sets' drawings damaged
 add_executable(glasstest tests/glasstest.c)

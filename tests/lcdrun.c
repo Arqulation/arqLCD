@@ -2,11 +2,11 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-// lcdrun core.so set.zip [-n frames] [-p prefix] [-e every] [-s] [-a ahead] [-w] [-o key=value] [-k frame:button[:frames]]...
+// lcdrun core.so set.zip [-n frames] [-p prefix] [-e every] [-s] [-a ahead] [-w] [-t frame] [-o key=value] [-k frame:button[:frames]]...
 // Plays a set through the libretro core. -p writes pictures (.ppm), one every -e frames and the last; -s goes back 20 frames by a state
 // once a second and checks the same comes again; -a shows each
 // picture that many frames early, as run-ahead does, and -w rewinds 30 frames one at a time every second: the line is the same with either
-// as without. -k presses a button (as libretro names it: a, b, up, start, l...).
+// as without. -t changes the size and layout at a frame. -k presses a button (as libretro names it: a, b, up, start, l...).
 // Ends with a line: the set, how many pictures differed from the one before, how many segments moved, and hashes of it all.
 
 #include "libretro.h"
@@ -25,6 +25,8 @@ static const uint32_t* picture;
 static unsigned width, height;
 static uint64_t sound;
 static long loud;
+static bool hidden, turned;                      // (run-ahead's frames; -t: options changed on the way)
+static int updates;
 
 static void say(enum retro_log_level level, const char* format, ...) {
 	va_list args;
@@ -39,6 +41,10 @@ static bool environment(unsigned command, void* data) {
 	case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: return true;
 	case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY: *(const char**) data = "."; return true;
 	case RETRO_ENVIRONMENT_GET_LOG_INTERFACE: ((struct retro_log_callback*) data)->log = say; return true;
+	case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE: *(int*) data = hidden ? 0 : 3; return true;
+	case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: printf("resized to %ux%u\n", ((struct retro_system_av_info*) data)->geometry.base_width,
+		((struct retro_system_av_info*) data)->geometry.base_height); return true;
+	case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE: *(bool*) data = updates > 0; updates = 0; return true;
 	case RETRO_ENVIRONMENT_GET_VARIABLE: {
 		struct retro_variable* const v = data;
 		v->value = NULL;
@@ -47,6 +53,11 @@ static bool environment(unsigned command, void* data) {
 			if (!strncmp(optionsSet[i], v->key, n) && optionsSet[i][n] == '=') {
 				v->value = optionsSet[i] + n + 1;
 			}
+		}
+		if (turned && !strcmp(v->key, "arq_lcd_resolution")) {
+			v->value = "960";
+		} else if (turned && !strcmp(v->key, "arq_lcd_screens")) {
+			v->value = "side_by_side";
 		}
 		return v->value != NULL;
 	}
@@ -63,7 +74,7 @@ static uint64_t hash(uint64_t h, const void* data, size_t size) {
 	return h;
 }
 
-static void video(const void* data, unsigned w, unsigned h, size_t pitch) { picture = data; width = w; height = h; (void) pitch; }
+static void video(const void* data, unsigned w, unsigned h, size_t pitch) { picture = data ? data : picture; width = w; height = h; (void) pitch; }
 static void sample(int16_t l, int16_t r) { (void) l, (void) r; }
 static size_t batch(const int16_t* data, size_t frames) {
 	sound = hash(sound, data, frames * 4);
@@ -104,7 +115,7 @@ int main(int argc, char** argv) {
 	int frames = 600, every = 0;
 	const char* prefix = NULL;
 	bool states = false, rewinds = false;
-	int ahead = 0;
+	int ahead = 0, turn = -1;
 	if (argc < 3) {
 		return 2;
 	}
@@ -118,6 +129,7 @@ int main(int argc, char** argv) {
 			char name[16];
 			int from, length = 6;
 			switch (argv[i - 1][1]) {
+			case 't': turn = atoi(v); break;
 			case 'a': ahead = atoi(v); break;
 			case 'n': frames = atoi(v); break;
 			case 'e': every = atoi(v); break;
@@ -169,6 +181,10 @@ int main(int argc, char** argv) {
 	int changes = 0, bad = 0;
 	sound = pictures;
 	for (frame = 0; frame < frames; frame++) {
+		if (frame == turn) {
+			turned = true;
+			updates = 1;
+		}
 		if (states && frame % 60 == 30 && frame + 20 < frames) {
 			int const here = frame;
 			uint64_t const before = sound;
@@ -222,9 +238,11 @@ int main(int argc, char** argv) {
 			long const loudBefore = loud;
 			int const here = frame;
 			save(saved, stateSize);
+			hidden = true;
 			for (frame++; frame <= here + ahead; frame++) {
 				run();
 			}
+			hidden = false;
 			bad += !load(saved, stateSize);
 			sound = before;
 			loud = loudBefore;
