@@ -25,9 +25,8 @@ Run-ahead at 1, 2 and 3 frames from power-on, and rewinding, leave all of them t
 naltair has a counter tube and a dosimeter. The tube's count, 0 to 15 and round again, is on row 0's K pins; the game
 adds up its steps for 38 seconds and shows each as 0.01 microsievert an hour. The radiation is an option.
 
-Not there yet: the sampled sounds of ktmnt2, kst25 and ktopgun2 (their sound chip has no dump), touch on Android, and the
-release files, which wait for Arqulators' shared release workflow. The app runs games on AArch64 without a window; nobody
-has held it yet. Its lists show the games' titles.
+Not there yet: the sampled sounds of ktmnt2, kst25 and ktopgun2 (their sound chip has no dump), and the release files, which wait for Arqulators' shared release workflow. The app runs games on AArch64 without a window; nobody
+has held it yet, nor the Android one, which builds (Arqulators' app brings its touch controls). Its lists show the games' titles.
 
 ## What is in
 
@@ -49,9 +48,9 @@ loader looks there too.
    buttons are named.
 3. Options, the app, touch on Android, titles in the list.
 4. States, run-ahead, rewind, repeatable runs. Time and high scores kept between runs: the chip's whole state as the
-   save file, since the real ones forget only when the battery is out. RetroAchievements: look up whether a console id exists.
-5. Release files: Linux for three processors, AppImages, APK, Android cores. Before a GitHub repository: the workflows
-   and an icon.
+   save file, since the real ones forget only when the battery is out. RetroAchievements has an id for
+   Game & Watch (60) but, as far as could be found on 2027-01-01, no sets and no support, so nothing is promised.
+5. Release files: Linux for three processors, AppImages, APK, Android cores. Before the repository is public: the workflows.
 
 ## Decisions
 
